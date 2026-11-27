@@ -1,0 +1,15 @@
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Data and model artifacts
+data/
+*.pt
+*.pth
+runs/
+annotations.json
+input.json
+output.json
