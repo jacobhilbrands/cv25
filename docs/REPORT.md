@@ -2,7 +2,7 @@
 
 This work started as a group submission (three students) for the Computer Vision course at the University of Porto, based on the [ChessReD](https://data.4tu.nl/articles/dataset/Chess_Recognition_Dataset_ChessReD/21218123) dataset, and was continued afterwards: the classical pipeline was evaluated against the ground truth, the digital twin was extended, a learned board-corner detector was added, and the code was cleaned up.
 
-The goal is to recover the state of a chess game from a photograph. The work has four parts that build on each other:
+The goal is to recover the state of a chess game from a photograph. The work has five parts that build on each other:
 
 | Part | Question | Method |
 |---|---|---|
@@ -10,6 +10,7 @@ The goal is to recover the state of a chess game from a photograph. The work has
 | 2. Piece counting | How many pieces are on the board? | ResNet50 transfer learning |
 | 3. Piece detection | Which pieces (type and color) are where in the photo? | YOLOv8 |
 | 4. Board corners and digital twin | Which square does each piece stand on, and what is the position? | YOLOv8-pose for the corners, homography, orientation recovery, FEN |
+| 5. Vision transformers | How do large pretrained transformers compare on the same counting task? | DINOv2 features with a small head, OWLv2 zero-shot |
 
 ## Results at a glance
 
@@ -22,6 +23,7 @@ The goal is to recover the state of a chess game from a photograph. The work has
 | 4 | Board accuracy, classical corners without orientation handling | 61.5 % strict | measured |
 | 4 | Same, best of the four rotations (diagnostic) | about 97 % | reported in the course submission, not re-measured |
 | 4 | Learned corner detector; extended twin (orientation recovery, plausibility limits, learned corners) | corner error, orientation accuracy, board accuracy | implemented, **not yet run on the dataset** |
+| 5 | Counting with vision transformers (frozen DINOv2 + head, zero-shot OWLv2) against the ResNet and YOLO, same test photos | piece-count error | implemented, **not yet run on the dataset** |
 
 "Measured" means the number was produced by the code in this repository or by the course submission's notebooks, as described in the sections below. The last row is explicit about what is still open: the notebooks that train and evaluate the corner detector and the extended twin print their tables when they are run (training needs a GPU, see the README), and those numbers will be added here.
 
@@ -71,6 +73,7 @@ A one-off check (the script is not part of the repository) tuned the occupancy t
 
 **Setup** (`02_resnet_baseline/resnet_baseline.ipynb`):
 
+- Data: the official train, validation and test split of the 2k subset (1442, 330 and 306 photos). The label of a photo is the number of occupied squares, taken from the annotations.
 - ImageNet-pretrained ResNet50. Photos are resized to 256×256, center-cropped to 224×224 and normalized.
 - Regression head: 2048 → 512 → 1 with ReLU and 50 % dropout. Classification head: 2048 → 256 → 32 with ReLU and 50 % dropout.
 - AdamW (weight decay 0.01), batch size 64, 30 epochs; the checkpoint with the best validation metric is kept.
@@ -164,16 +167,33 @@ The gap between 61.5 % and about 97 % suggests that detection and square assignm
 
 ---
 
-## 5. Reproducibility notes
+## 5. Comparison with vision transformers
+
+**Goal.** See how large pretrained vision transformers compare with the models above on one task all of them can do: counting the pieces on the board from a photo. `04_foundation_models/foundation_models.ipynb` runs all methods on the same test photos (the 306 test photos of the 2k subset), with the label and the metrics of part 2 (MSE, MAE, exact-count accuracy, macro recall and precision), plus a baseline that always predicts the training mean. Settings (the confidence thresholds of the detectors, the epoch of the heads) are chosen on the validation photos, and the test photos are used once.
+
+| Method | What it is | Supervision on this dataset |
+|---|---|---|
+| ResNet50 (part 2) | Convolutional network, all layers fine-tuned | piece counts |
+| DINOv2 + head | Self-supervised vision transformer, frozen; a linear layer or a small network (one hidden layer of 512 units) is trained on its features, as regression or as 32-class classification | piece counts |
+| YOLOv8 (part 3) | Detector; the detections above a confidence threshold are counted | a box per piece |
+| OWLv2 | Open-vocabulary detector based on a vision transformer, zero-shot with the prompt "a chess piece"; the boxes above a score threshold after non-maximum suppression are counted | none |
+
+DINOv2 features are the class token joined with the mean of the patch tokens of the photo resized to 224×224 (no cropping), cached on Drive. The model size (small, base, large) and the input size are settings of the notebook.
+
+**What the comparison can and cannot say.** The methods do not get the same help. YOLO is trained with a box for every piece, far more than a single count per photo, so it is the reference and not a fair opponent. DINOv2 with a frozen backbone shows how much of the counting task is already contained in a general-purpose representation: if it comes close to the fine-tuned ResNet, dataset-specific fine-tuning adds little. OWLv2 shows what a vision-transformer detector does on chess photos without any training on them. Counting is only one task; the comparison does not cover the quality of the boxes or the recognition of piece types.
+
+**Status.** The notebook is implemented. Its data handling, head training, threshold selection and tables were run with stand-in models, not with the real DINOv2, OWLv2, YOLO weights and the dataset, so there are no results yet. The table of the real run (with the model and input size used) will be added here.
+
+## 6. Reproducibility notes
 
 - **OpenCV versions.** Results of the classical pipeline differ slightly between OpenCV versions (see part 1). Compare numbers within one version. Both OpenCV 4 and 5 are supported.
 - **ResNet training schedules.** The reported numbers come from the course project's runs. Its saved notebook contained only the no-freeze runs, and its classification run used a learning rate of 1e-3 for the whole network where the course report states 1e-4. The notebook in this repository now contains all four variants as configurable runs, with the settings stated in the course report as defaults (7 frozen epochs, learning rate 1e-3 for the head and 1e-4 for the whole network), so a re-run may differ slightly from the reported table.
 - **The 97 % figure** in part 4 is explained there.
 - **Data.** The photos and annotations are not part of the repository. The figures in `docs/figures/` show a few dataset photos with the pipeline's output.
 
-## 6. Limitations and next steps
+## 7. Limitations and next steps
 
 - The classical board finder can fail on difficult photos, and its thresholds are tuned by hand for this board and these lighting conditions. The learned corner detector is meant to replace it; its accuracy is still to be measured.
 - The YOLO result comes from a short 10-epoch run of the smallest model, and the ResNet baseline uses no data augmentation.
-- Counting with the ResNet could be compared directly with counting the YOLO detections on the same test photos.
+- The counting comparison in part 5 uses piece counts only. Vision transformers could also be compared for the quality of the boxes and for recognizing piece types, and a fine-tuned transformer (for example DINOv2 with low-rank adapters) could replace the frozen one.
 - Possible extensions: a second stage that classifies each rectified square to fix confused piece types, and a larger corner model trained on all photos if more corner annotations become available.
