@@ -74,7 +74,7 @@ A one-off check (the script is not part of the repository) tuned the occupancy t
 - ImageNet-pretrained ResNet50. Photos are resized to 256×256, center-cropped to 224×224 and normalized.
 - Regression head: 2048 → 512 → 1 with ReLU and 50 % dropout. Classification head: 2048 → 256 → 32 with ReLU and 50 % dropout.
 - AdamW (weight decay 0.01), batch size 64, 30 epochs; the checkpoint with the best validation metric is kept.
-- Two training schedules per formulation: **freeze** (the first 7 epochs train only the new head at lr 1e-3, then the whole network at lr 1e-4) and **no freeze** (the whole network is trainable from the first epoch).
+- Two training schedules per formulation: **freeze** (the first 7 epochs train only the new head at lr 1e-3, then the whole network at lr 1e-4) and **no freeze** (the whole network is trainable from the first epoch at lr 1e-4). All four variants are entries of one configuration in the notebook.
 - Smaller backbones such as ResNet18 were tried in the course project and performed worse in every metric, so they are not documented further.
 
 **Test-set results**
@@ -169,7 +169,7 @@ The gap between 61.5 % and about 97 % suggests that detection and square assignm
 ## 5. Reproducibility notes
 
 - **OpenCV versions.** Results of the classical pipeline differ slightly between OpenCV versions (see part 1). Compare numbers within one version. Both OpenCV 4 and 5 are supported.
-- **ResNet training schedules.** The saved notebook contains only the no-freeze runs. The freeze schedule above follows the course report, whose code is not preserved, and the saved classification run uses a learning rate of 1e-3 in its fine-tuning phase where the course report states 1e-4.
+- **ResNet training schedules.** The reported numbers come from the course project's runs. Its saved notebook contained only the no-freeze runs, and its classification run used a learning rate of 1e-3 for the whole network where the course report states 1e-4. The notebook in this repository now contains all four variants as configurable runs, with the settings stated in the course report as defaults (7 frozen epochs, learning rate 1e-3 for the head and 1e-4 for the whole network), so a re-run may differ slightly from the reported table.
 - **The 97 % figure** in part 4 is explained there.
 - **Data.** The photos and annotations are not part of the repository. The figures in `docs/figures/` show a few dataset photos with the pipeline's output.
 
