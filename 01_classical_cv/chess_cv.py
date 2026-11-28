@@ -1,246 +1,262 @@
-import cv2
-import numpy as np
+"""Classical (non-learning) chessboard analysis with OpenCV.
+
+Pipeline for one photo:
+
+1. resize to 800 x 800 and normalize the luminosity (LAB L channel)
+2. keep near-white pixels (the board's white border), Canny edges, Hough line segments
+3. intersect all line pairs, take the convex hull, simplify it to the board's corner polygon
+4. warp the board to a top-down square (homography) and cut off its fixed margin
+5. mark each of the 8 x 8 squares as occupied if enough piece-colored pixels lie in its center
+6. map every occupied square back into the photo to get a bounding box per piece
+
+Command line (same input/output format as the course interface)::
+
+    python chess_cv.py --input input.json --output output.json
+
+``input.json`` is ``{"image_files": ["path/a.jpg", ...]}``. The output is a list with one entry per
+image: ``image``, ``num_pieces``, ``board`` (8 x 8 occupancy matrix) and ``detected_pieces`` (boxes in
+original image pixels). If no board is found in an image, its entry has ``num_pieces`` 0, an empty
+board and an ``error`` field instead of stopping the run.
+"""
+import argparse
 import json
 
+import cv2
+import numpy as np
+
+# --- Constants (all tuned by hand on the ChessReD photos) -------------------------------------------
+IMG_SIZE = 800                                   # photos are resized to IMG_SIZE x IMG_SIZE
+REF_L_MEAN, REF_L_STD = 131.02156, 64.48178      # luminosity statistics of a reference photo
+
+BOARD_WHITE_LOW = (0, 0, 200)                    # HSV range of the white board border
+BOARD_WHITE_HIGH = (180, 15, 255)
+CANNY_LOW, CANNY_HIGH = 50, 150
+HOUGH_THRESHOLD, HOUGH_MIN_LENGTH, HOUGH_MAX_GAP = 100, 50, 10
+MIN_DETERMINANT = 3000                           # lines that are nearly parallel are not intersected
+APPROX_EPSILON = 0.02                            # polygon simplification, relative to the hull perimeter
+
+TRIM_PX = 55                                     # white margin around the 8 x 8 squares in the warped board
+PIECE_WHITE_LOW, PIECE_WHITE_HIGH = (5, 50, 130), (50, 150, 255)   # HSV range of the white pieces
+PIECE_BLACK_LOW, PIECE_BLACK_HIGH = (0, 0, 0), (180, 255, 30)      # HSV range of the black pieces
+CENTER_RATIO = 0.2                               # only the central 20 % (of the side) of a square is examined
+OCCUPIED_RATIO = 0.25                            # share of piece-colored pixels that marks a square occupied
+
+
+# --- Step 1: loading and luminosity ---------------------------------------------------------------
+def load_image(path):
+    """Read an image. Returns (image resized to IMG_SIZE x IMG_SIZE, original (height, width))."""
+    img = cv2.imread(path)
+    if img is None:
+        raise FileNotFoundError(f"Could not read image: {path}")
+    return cv2.resize(img, (IMG_SIZE, IMG_SIZE)), img.shape[:2]
+
+
+def match_luminosity(img):
+    """Shift and scale the L channel (LAB) to the reference mean and standard deviation.
+
+    Some photos are much brighter than others, which breaks fixed thresholds."""
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
+    l, a, b = cv2.split(lab)
+    l = (l - l.mean()) * (REF_L_STD / (l.std() + 1e-8)) + REF_L_MEAN
+    l = np.clip(l, 0, 255)
+    matched = cv2.merge([l, a, b]).astype(np.uint8)
+    return cv2.cvtColor(matched, cv2.COLOR_LAB2BGR)
+
+
+# --- Step 2 and 3: find the board ---------------------------------------------------------------
+def white_mask(img):
+    """Binary mask of near-white pixels (the board's white border and light squares)."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    return cv2.inRange(hsv, np.array(BOARD_WHITE_LOW), np.array(BOARD_WHITE_HIGH))
+
+
+def line_segments(mask):
+    """Canny edges of the mask, then Hough line segments as an (N, 4) array. Returns (edges, segments)."""
+    edges = cv2.Canny(mask, CANNY_LOW, CANNY_HIGH, apertureSize=3)
+    lines = cv2.HoughLinesP(edges, 1, np.pi / 180, HOUGH_THRESHOLD,
+                            minLineLength=HOUGH_MIN_LENGTH, maxLineGap=HOUGH_MAX_GAP)
+    if lines is None:
+        return edges, np.zeros((0, 4), dtype=np.int32)
+    return edges, lines.reshape(-1, 4)      # shape (N, 1, 4) in OpenCV 4, (N, 4) in OpenCV 5
+
+
+def line_intersections(segments):
+    """Intersection points (truncated to integers) of every pair of segments that are not near-parallel."""
+    s = segments.astype(np.float64)
+    x1, y1, x2, y2 = s.T
+    dx, dy = x1 - x2, y1 - y2
+    c = x1 * y2 - y1 * x2
+    det = dx[:, None] * dy[None, :] - dy[:, None] * dx[None, :]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        px = (c[:, None] * dx[None, :] - dx[:, None] * c[None, :]) / det
+        py = (c[:, None] * dy[None, :] - dy[:, None] * c[None, :]) / det
+    keep = np.triu(np.abs(det) >= MIN_DETERMINANT, k=1)
+    return np.trunc(np.stack([px[keep], py[keep]], axis=1)).astype(np.int64)
+
+
+def board_polygon(points, shape):
+    """Corner polygon of the board: convex hull of the in-image intersection points, simplified.
+
+    Returns an (k, 2) array (usually k = 4) or None if there are too few points."""
+    if len(points) < 4:
+        return None
+    h, w = shape[:2]
+    inside = points[(points[:, 0] >= 0) & (points[:, 0] < w) & (points[:, 1] >= 0) & (points[:, 1] < h)]
+    if len(inside) < 4:
+        return None
+    hull = cv2.convexHull(inside.astype(np.float32))
+    approx = cv2.approxPolyDP(hull, APPROX_EPSILON * cv2.arcLength(hull, True), True)
+    if len(approx) < 4:
+        return None
+    return approx.reshape(-1, 2)
+
+
+def find_board_corners(img):
+    """Board corner polygon in image coordinates, or None. Also returns the intermediate results."""
+    mask = white_mask(img)
+    edges, segments = line_segments(mask)
+    points = line_intersections(segments) if len(segments) else np.zeros((0, 2), dtype=np.int64)
+    corners = board_polygon(points, img.shape)
+    return corners, {"mask": mask, "edges": edges, "segments": segments, "points": points}
+
+
+# --- Step 4: rectify ---------------------------------------------------------------------------
+def order_corners(corners):
+    """Order corner points: two upper points by x, then two lower points by x (top-left, top-right, ...)."""
+    corners = sorted(corners, key=lambda p: p[1])
+    top_two = sorted(corners[:2], key=lambda p: p[0])
+    bottom_two = sorted(corners[2:], key=lambda p: p[0])
+    return np.array([top_two[0], top_two[1], bottom_two[0], bottom_two[1]], dtype=np.float32)
+
+
+def warp_board(img, corners):
+    """Top-down IMG_SIZE x IMG_SIZE view of the board. Returns (warped image, homography M)."""
+    ordered = order_corners(corners)
+    last = IMG_SIZE - 1
+    destination = np.array([[0, 0], [last, 0], [0, last], [last, last]], dtype=np.float32)
+    M = cv2.getPerspectiveTransform(ordered, destination)
+    return cv2.warpPerspective(img, M, (IMG_SIZE, IMG_SIZE)), M
+
+
+def trim_board(warped, crop_px=TRIM_PX):
+    """Remove the board's white margin so that only the 8 x 8 squares remain."""
+    h, w = warped.shape[:2]
+    return warped[crop_px:h - crop_px, crop_px:w - crop_px]
+
+
+# --- Step 5 and 6: pieces ----------------------------------------------------------------------
+def detect_occupied_squares(board_img):
+    """8 x 8 matrix with 1 where a square holds a piece, plus the two color masks (white, black pieces)."""
+    hsv = cv2.cvtColor(board_img, cv2.COLOR_BGR2HSV)
+    h, w = board_img.shape[:2]
+    mask_white = cv2.inRange(hsv, np.array(PIECE_WHITE_LOW), np.array(PIECE_WHITE_HIGH))
+    mask_black = cv2.inRange(hsv, np.array(PIECE_BLACK_LOW), np.array(PIECE_BLACK_HIGH))
+
+    sq_x, sq_y = w // 8, h // 8
+    margin_x = int((1 - CENTER_RATIO) * sq_x / 2)
+    margin_y = int((1 - CENTER_RATIO) * sq_y / 2)
+    board = np.zeros((8, 8), dtype=int)
+    for i in range(8):
+        for j in range(8):
+            y0, y1 = i * sq_y + margin_y, (i + 1) * sq_y - margin_y
+            x0, x1 = j * sq_x + margin_x, (j + 1) * sq_x - margin_x
+            center_white = mask_white[y0:y1, x0:x1]
+            center_black = mask_black[y0:y1, x0:x1]
+            if np.count_nonzero(center_white) / center_white.size > OCCUPIED_RATIO:
+                board[i, j] = 1
+            elif np.count_nonzero(center_black) / center_black.size > OCCUPIED_RATIO:
+                board[i, j] = 1
+    return board, mask_white, mask_black
+
+
+def piece_boxes(board, M, square_shape, crop_px=TRIM_PX):
+    """Bounding box (in IMG_SIZE image coordinates) of every occupied square, via the inverse homography."""
+    inv_M = np.linalg.inv(M)
+    sq_h, sq_w = square_shape
+    boxes = []
+    for i in range(8):
+        for j in range(8):
+            if board[i, j] == 0:
+                continue
+            x0, y0 = j * sq_w + crop_px, i * sq_h + crop_px
+            x1, y1 = (j + 1) * sq_w + crop_px, (i + 1) * sq_h + crop_px
+            square = np.array([[[x0, y0]], [[x1, y0]], [[x1, y1]], [[x0, y1]]], dtype=np.float32)
+            pts = cv2.perspectiveTransform(square, inv_M).reshape(-1, 2)
+            boxes.append({"xmin": int(pts[:, 0].min()), "ymin": int(pts[:, 1].min()),
+                          "xmax": int(pts[:, 0].max()), "ymax": int(pts[:, 1].max())})
+    return boxes
+
+
+def scale_boxes(boxes, width, height):
+    """Scale boxes from IMG_SIZE x IMG_SIZE back to the original image size."""
+    return [{"xmin": int(b["xmin"] * width / IMG_SIZE), "ymin": int(b["ymin"] * height / IMG_SIZE),
+             "xmax": int(b["xmax"] * width / IMG_SIZE), "ymax": int(b["ymax"] * height / IMG_SIZE)}
+            for b in boxes]
+
+
+# --- Whole pipeline ----------------------------------------------------------------------------
+def analyse_image(path):
+    """Run the pipeline and keep every intermediate result (used by the notebook for visualization).
+
+    ``found`` is False if no board could be located; the later entries are then missing."""
+    img, original_shape = load_image(path)
+    matched = match_luminosity(img)
+    corners, debug = find_board_corners(matched)
+    out = {"path": path, "original_shape": original_shape, "image": img, "matched": matched,
+           "corners": corners, "found": corners is not None, **debug}
+    if corners is None:
+        return out
+    warped, M = warp_board(matched, corners)
+    trimmed = trim_board(warped)
+    board, mask_white, mask_black = detect_occupied_squares(trimmed)
+    boxes = piece_boxes(board, M, (trimmed.shape[0] // 8, trimmed.shape[1] // 8))
+    h, w = original_shape
+    out.update(M=M, warped=warped, trimmed=trimmed, board=board, piece_mask_white=mask_white,
+               piece_mask_black=mask_black, boxes=boxes, boxes_original=scale_boxes(boxes, w, h))
+    return out
+
+
+def process_chess_image(path):
+    """Result dictionary for one image (the course output format)."""
+    a = analyse_image(path)
+    if not a["found"]:
+        return {"image": path, "num_pieces": 0, "board": np.zeros((8, 8), dtype=int).tolist(),
+                "detected_pieces": [], "error": "board not found"}
+    return {"image": path, "num_pieces": int(np.sum(a["board"])), "board": a["board"].tolist(),
+            "detected_pieces": a["boxes_original"]}
+
+
+# --- Input / output and command line -----------------------------------------------------------
 def read_input_json(json_path):
-    with open(json_path, 'r') as f:
+    with open(json_path, "r") as f:
         return json.load(f)["image_files"]
 
+
 def write_output_json(output_path, results):
-    with open(output_path, 'w') as f:
+    with open(output_path, "w") as f:
         json.dump(results, f, indent=4)
-def process_chess_image(image_path):
-
-    def load_and_preprocess(image_path):
-        """Loads and resizes the image."""
-        img = cv2.imread(image_path)
-        if img is None:
-            print(f"Error loading {image_path}")
-            return None
-        img = cv2.resize(img, (800, 800))
-        return img
-    
-    def match_luminosity(target_img, reference_img):
-        # Convert both images to LAB
-        target_lab = cv2.cvtColor(target_img, cv2.COLOR_BGR2LAB).astype(np.float32)
-  
-
-        # Split channels
-        l_target, a_target, b_target = cv2.split(target_lab)
-         # Normalize L channel
-        mean_ref, std_ref = 131.02156, 64.48178
-        mean_tar, std_tar = l_target.mean(), l_target.std()
-
-        l_matched = (l_target - mean_tar) * (std_ref / (std_tar + 1e-8)) + mean_ref
-        l_matched = np.clip(l_matched, 0, 255)
-
-        # Merge and convert back to BGR
-        matched_lab = cv2.merge([l_matched, a_target, b_target]).astype(np.uint8)
-        matched_bgr = cv2.cvtColor(matched_lab, cv2.COLOR_LAB2BGR)
-
-        return matched_bgr
-    
-  
-
-        
-
-    def get_chessboard_corners(img):
-        """Detects the chessboard corners using edge detection and Hough transform."""
-        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-        lower_white = np.array([0, 0, 200])
-        upper_white = np.array([180, 15, 255])
-        
-        mask = cv2.inRange(hsv, lower_white, upper_white)
-        edges = cv2.Canny(mask, 50, 150, apertureSize=3)
-
-        lines = cv2.HoughLinesP(edges, 1, np.pi/180, 100, minLineLength=50, maxLineGap=10)
-        if lines is None:
-            return None
-        
-        def line_intersection(line1, line2):
-            x1, y1, x2, y2 = line1
-            x3, y3, x4, y4 = line2
-            det = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
-            if abs(det) < 3000:
-                return None
-            px = ((x1*y2 - y1*x2) * (x3 - x4) - (x1 - x2) * (x3*y4 - y3*x4)) / det
-            py = ((x1*y2 - y1*x2) * (y3 - y4) - (y1 - y2) * (x3*y4 - y3*x4)) / det
-            return int(px), int(py)
-
-        bounding_box = []
-        for i in range(len(lines)):
-            for j in range(i + 1, len(lines)):
-                point = line_intersection(lines[i][0], lines[j][0])
-                if point:
-                    bounding_box.append(point)
-
-        if len(bounding_box) < 4:
-            return None
-        
-        def fit_quadrilateral(bounding_box, img_shape):
-            h, w = img_shape[:2]
-            points = np.array([p for p in bounding_box if 0 <= p[0] < w and 0 <= p[1] < h], dtype=np.float32)
-            if len(points) < 4:
-                return None
-            hull = cv2.convexHull(points)
-            epsilon = 0.02 * cv2.arcLength(hull, True)
-            approx = cv2.approxPolyDP(hull, epsilon, True)
-            if len(approx) < 4:
-                return None
-            return approx.reshape(-1, 2)
-
-        return fit_quadrilateral(bounding_box, img.shape)
-
-    def warp_chessboard(img, corners):
-        """Applies a perspective transformation to get a top-down view of the chessboard."""
-        def order_corners(corners):
-            corners = sorted(corners, key=lambda x: x[1])
-            top_two = sorted(corners[:2], key=lambda x: x[0])
-            bottom_two = sorted(corners[2:], key=lambda x: x[0])
-            return np.array([top_two[0], top_two[1], bottom_two[0], bottom_two[1]], dtype=np.float32)
-
-        if corners is None:
-            return None
-        
-        ordered_corners = order_corners(corners)
-        dest_corners = np.array([[0, 0], [799, 0], [0, 799], [799, 799]], dtype=np.float32)
-        M = cv2.getPerspectiveTransform(ordered_corners, dest_corners)
-        return cv2.warpPerspective(img, M, (800, 800)),M
-    
-    def manual_trim(img, crop_px=55):
-        """Manually trims the chessboard by removing a fixed number of pixels from each side."""
- 
-        # Define the cropping margins (adjust these values as needed)
-        h, w, _ = img.shape
-        trimmed = img[crop_px:h-crop_px, crop_px:w-crop_px]
-
-        return trimmed
-
-    def detect_pieces(img):
-        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-        h, w, _ = img.shape
-
-        lower_white = np.array([5, 50, 130])  # More relaxed on hue/saturation
-        upper_white = np.array([50, 150, 255])   
-
-        lower_black = np.array([0, 0, 0])
-        upper_black = np.array([180, 255, 30])  # Tightened range for black
-    
-
-        # Create masks
-        mask_white = cv2.inRange(hsv, lower_white, upper_white)
-    
-        mask_black = cv2.inRange(hsv, lower_black, upper_black)
-
-        # Grid dimensions
-        square_size_x = w // 8
-        square_size_y = h // 8
-        board_matrix = np.zeros((8, 8), dtype=int)
-
-        # Center region parameters (20% of the square)
-        center_ratio = 0.2
-        margin_x = int((1 - center_ratio) * square_size_x / 2)
-        margin_y = int((1 - center_ratio) * square_size_y / 2)
-
-        # Check each square
-        for i in range(8):
-            for j in range(8):
-                x_start, y_start = j * square_size_x, i * square_size_y
-                x_end, y_end = x_start + square_size_x, y_start + square_size_y
-
-                # Focus on the center region of the square
-                center_x_start = x_start + margin_x
-                center_x_end = x_end - margin_x
-                center_y_start = y_start + margin_y
-                center_y_end = y_end - margin_y
-
-                # Crop the center region
-                square_white = mask_white[center_y_start:center_y_end, center_x_start:center_x_end]
-                square_black = mask_black[center_y_start:center_y_end, center_x_start:center_x_end]
-
-                # Total number of pixels in the center region
-                total_pixels = square_white.size
-
-                # Count non-zero (i.e., white/black) pixels
-                white_pixels = np.count_nonzero(square_white)
-                black_pixels = np.count_nonzero(square_black)
-
-                # Detection based on percentage of filled area (>25%)
-                white_ratio = white_pixels / total_pixels
-                black_ratio = black_pixels / total_pixels
-
-                if white_ratio > 0.25:
-                    board_matrix[i, j] = 1  # White piece
-                            
-                elif black_ratio > 0.25:
-                    board_matrix[i, j] = 1  # Black piece
-                    
-        #find the cooridnates of the pieces in the unwarped image
-        inv_M = np.linalg.inv(M)
-        crop_px = 55  # Same as used in manual_trim
-        detected_pieces = []
-
-        for i in range(8):
-            for j in range(8):
-                if board_matrix[i, j] != 0:
-                    x_start = j * square_size_x + crop_px
-                    y_start = i * square_size_y + crop_px
-                    x_end = (j + 1) * square_size_x + crop_px
-                    y_end = (i + 1) * square_size_y + crop_px
-
-                    pts = np.array([[[x_start, y_start]], [[x_end, y_start]], [[x_end, y_end]], [[x_start, y_end]]], dtype=np.float32)
-                    original_pts = cv2.perspectiveTransform(pts, inv_M).reshape(-1, 2)
-
-                    xmin = int(np.min(original_pts[:, 0]))
-                    xmax = int(np.max(original_pts[:, 0]))
-                    ymin = int(np.min(original_pts[:, 1]))
-                    ymax = int(np.max(original_pts[:, 1]))
-
-                    detected_pieces.append({
-                        "xmin": xmin,
-                        "ymin": ymin,
-                        "xmax": xmax,
-                        "ymax": ymax
-                    })
 
 
-        return board_matrix,detected_pieces
-    img = load_and_preprocess(image_path)
-    reference = load_and_preprocess('images/G000_IMG062.jpg')
-    img = match_luminosity(img,reference )
-    corners = get_chessboard_corners(img)
-    warped_board,M = warp_chessboard(img, corners)
-    board_matrix,detected_pieces= detect_pieces(manual_trim(warped_board))
-    h,w=cv2.imread(image_path).shape[:2]
-    # Scale the coordinates back to the original image size
-    for piece in detected_pieces:
-        piece["xmin"] = int(piece["xmin"] * w / 800)
-        piece["ymin"] = int(piece["ymin"] * h / 800)
-        piece["xmax"] = int(piece["xmax"] * w / 800)
-        piece["ymax"] = int(piece["ymax"] * h / 800)
-    result={
-        "image": image_path,
-        "num_pieces": int(np.sum(board_matrix)),
-        "board": board_matrix.tolist(),
-        "detected_pieces": detected_pieces
-        }
-    return result
-
-
-
-def main(input_json_path, output_json_path):
-    image_files = read_input_json(input_json_path)
+def main(input_json_path="input.json", output_json_path="output.json", verbose=False):
     results = []
-
-    for image_path in image_files:
-        print(f"Processing {image_path}")
-        result = process_chess_image(image_path)
-        results.append(result)
-        print(result)
-
+    for image_path in read_input_json(input_json_path):
+        if verbose:
+            print(f"Processing {image_path}")
+        try:
+            results.append(process_chess_image(image_path))
+        except FileNotFoundError as e:
+            results.append({"image": image_path, "num_pieces": 0, "board": np.zeros((8, 8), dtype=int).tolist(),
+                            "detected_pieces": [], "error": str(e)})
     write_output_json(output_json_path, results)
+    return results
+
 
 if __name__ == "__main__":
-    input_path = "input.json"
-    output_path = "output.json"
-    main(input_path, output_path)
+    parser = argparse.ArgumentParser(description="Find the chessboard and the occupied squares in photos.")
+    parser.add_argument("--input", "-i", default="input.json", help='JSON file {"image_files": [...]}')
+    parser.add_argument("--output", "-o", default="output.json", help="where to write the results")
+    parser.add_argument("--verbose", "-v", action="store_true", help="print each image path")
+    args = parser.parse_args()
+    results = main(args.input, args.output, args.verbose)
+    failed = sum("error" in r for r in results)
+    print(f"Wrote {len(results)} results to {args.output}" + (f" ({failed} without a board)" if failed else ""))
