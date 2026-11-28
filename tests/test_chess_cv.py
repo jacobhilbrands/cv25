@@ -27,6 +27,14 @@ def test_board_polygon_needs_enough_points():
     assert chess_cv.board_polygon(np.array([[1, 1], [5, 5]]), (100, 100)) is None
 
 
+def test_board_polygon_simplifies_to_four_corners():
+    # a square whose edges bulge slightly would give 8 hull vertices at the finest tolerance
+    corners = np.array([[100, 100], [700, 110], [690, 700], [90, 690]])
+    bulges = np.array([[400, 98], [704, 400], [400, 705], [86, 400]])
+    polygon = chess_cv.board_polygon(np.vstack([corners, bulges]), (800, 800))
+    assert polygon is not None and len(polygon) == 4
+
+
 def test_match_luminosity_moves_mean_to_reference():
     dark = (np.random.RandomState(0).rand(100, 100, 3) * 60).astype(np.uint8)
     matched = chess_cv.match_luminosity(dark)
