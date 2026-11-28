@@ -10,7 +10,7 @@ import pytest
 from synthetic import QUADS, make_photo, random_board, start_board
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NOTEBOOK = os.path.join(ROOT, "03_yolo_detection", "02_digital_twin.ipynb")
+NOTEBOOK = os.path.join(ROOT, "03_yolo_detection", "03_digital_twin.ipynb")
 pytest.importorskip("cv2")
 pytest.importorskip("tqdm")
 pytest.importorskip("matplotlib")
