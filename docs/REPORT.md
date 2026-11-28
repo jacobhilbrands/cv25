@@ -144,7 +144,7 @@ Among the six black-piece classes, AP@50 is at least 0.968. The black queen is t
 
 **Discussion.** The gap between the two numbers shows that detection and square assignment are accurate, and that the weak point is **board orientation**. The corner order from the classical pipeline depends on how the photo is taken, so the board is often rotated by 90° relative to the ground truth. A reliable orientation step would lift the strict accuracy towards the rotation-invariant value.
 
-### 4.2 Improved pipeline (`03_yolo_detection/02_digital_twin.ipynb`)
+### 4.2 Improved pipeline (`03_yolo_detection/03_digital_twin.ipynb`)
 
 The discussion above points at one cause: the board is often rotated. The notebook was rebuilt around that finding, and it adds other fixes found while reviewing the code:
 
