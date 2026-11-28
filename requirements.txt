@@ -9,3 +9,4 @@ torchvision
 ultralytics
 jupyter
 python-chess
+transformers
