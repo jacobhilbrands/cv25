@@ -10,7 +10,13 @@ Three computer-vision approaches to the same problem: **recognizing chess pieces
 
 ## 1. Classical computer vision (`01_classical_cv/`)
 
-A hand-engineered pipeline without any learning: normalize luminosity (LAB color space), find the board with an HSV mask, Canny edges and a Hough transform, fit a quadrilateral, warp to a top-down view with a perspective transform, then detect pieces per square. `script.py` reads a JSON list of image paths and writes a JSON file with the results.
+A hand-engineered pipeline without any learning: normalize the luminosity (LAB color space), find the board with an HSV mask, Canny edges and a Hough transform, fit a quadrilateral, warp to a top-down view with a perspective transform, and mark each of the 8×8 squares as occupied from the colors in its center. Occupied squares are mapped back into the photo as bounding boxes.
+
+![Classical pipeline](docs/figures/classical_pipeline.png)
+
+- `chess_cv.py` is the pipeline as a small, documented module with a command-line interface: `python chess_cv.py --input input.json --output output.json` (input `{"image_files": [...]}`, output piece count, 8×8 occupancy matrix and boxes per image).
+- `classical_pipeline.ipynb` walks through every step on one photo, runs a whole folder, lists the most suspicious results and, if `annotations.json` is available, reports occupancy precision and recall.
+- On the 50 sample photos the board was found in all 50 and the output is identical to the original course script. The notebook adds the numbers against the ground truth once you point it to the annotations.
 
 ## 2. ResNet50 baseline (`02_resnet_baseline/`)
 
@@ -55,14 +61,24 @@ jupyter notebook
 
 The dataset is not included. Download ChessReD from the link above. Run the notebooks of assignment 3 in order: `01_train_detector.ipynb` converts the data, trains YOLO and writes `finetuned-yolo.pt`; `02_digital_twin.ipynb` loads those weights. A GPU is needed for training (Colab: T4).
 
+## Tests
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+pytest tests
+```
+
+The tests use synthetic chessboard photos (a known board warped into different camera angles and rotations), so they need no dataset. They cover the classical module and the pure functions of the digital-twin notebook (board finding, orientation recovery, square assignment, FEN, plausibility limits), and they fail if a notebook is committed with outputs. `pre-commit install` strips notebook outputs automatically on commit. CI runs the suite against OpenCV 4 and 5.
+
 ## Repository layout
 
 ```
-01_classical_cv/     OpenCV pipeline (script.py)
+01_classical_cv/     chess_cv.py (OpenCV pipeline + CLI) and classical_pipeline.ipynb
 02_resnet_baseline/  ResNet50 notebook + predict.py
 03_yolo_detection/   01_train_detector.ipynb (YOLOv8) and 02_digital_twin.ipynb
 docs/REPORT.md       Full technical report (all three assignments)
 docs/figures/        Figures used in the report
+tests/               pytest suite on synthetic chessboard photos
 ```
 
 Notebooks are committed without bulky outputs; the figures above come from the original runs.
@@ -71,4 +87,4 @@ Notebooks are committed without bulky outputs; the figures above come from the o
 
 - Training budgets are small (10 epochs for YOLO), and there is no data augmentation in the ResNet baseline.
 - The board finder is still classical (color threshold plus Hough lines). A learned corner detector would be more robust on difficult photos.
-- Assignment 1 contains hard-coded constants and would benefit from being split into testable functions.
+- The classical pipeline's color thresholds are tuned by hand for this board and these lighting conditions, and it reports occupancy only (no piece type or color).
