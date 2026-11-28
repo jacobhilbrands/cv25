@@ -10,8 +10,8 @@ The goal is to recover the state of a chess game from a photograph. The work was
 |---|---|---|---|
 | 1 | Where is the board, and which squares are occupied? | Classical CV (OpenCV) | Works on many photos; sensitive to lighting |
 | 2 | How many pieces are on the board? | ResNet50 transfer learning | MAE 0.99, 35 % exact-count accuracy |
-| 3.1 | Which pieces are where in the image? | YOLOv8n object detection | mAP@50 0.983 |
-| 3.2 | What is the position as an 8×8 board? | Detection + homography ("digital twin") | 61.5 % strict square accuracy |
+| 3.1 | Which pieces are where in the image? | YOLOv8 object detection | mAP@50 0.983 (YOLOv8n, first version) |
+| 3.2 | What is the position as an 8×8 board? | Detection + homography + orientation recovery ("digital twin") | 61.5 % strict in the first version; improved pipeline described in section 4.2 |
 
 All code is in this repository: [`01_classical_cv/`](../01_classical_cv), [`02_resnet_baseline/`](../02_resnet_baseline) and [`03_yolo_detection/`](../03_yolo_detection).
 
@@ -79,7 +79,7 @@ All code is in this repository: [`01_classical_cv/`](../01_classical_cv), [`02_r
 
 ## 3. Piece detection with YOLOv8
 
-**Setup** (`03_yolo_detection/yolo_detection.ipynb`):
+**Setup** (`03_yolo_detection/01_train_detector.ipynb`; the numbers below are from the first version with YOLOv8n):
 
 - The dataset's annotations are converted to the YOLO format (images, label files, `data.yaml`) and the official train/validation/test split is used.
 - The photos are high resolution, which makes training slow, so images are resized to 512×512.
@@ -103,6 +103,8 @@ Among the six black-piece classes, AP@50 is at least 0.968. The black queen is t
 ## 4. Digital twin
 
 **Goal:** turn an image into an 8×8 matrix of piece labels and render it as a clean digital board.
+
+### 4.1 First version (as submitted)
 
 **Approaches that did not work**
 
@@ -133,11 +135,28 @@ Among the six black-piece classes, AP@50 is at least 0.968. The black queen is t
 
 **Discussion.** The gap between the two numbers shows that detection and square assignment are accurate, and that the weak point is **board orientation**. The corner order from the classical pipeline depends on how the photo is taken, so the board is often rotated by 90° relative to the ground truth. A reliable orientation step would lift the strict accuracy towards the rotation-invariant value.
 
+### 4.2 Improved pipeline (`03_yolo_detection/02_digital_twin.ipynb`)
+
+The discussion above points at one cause: the board is often rotated. The notebook was rebuilt around that finding, and it adds other fixes found while reviewing the code:
+
+| Change | Why |
+|---|---|
+| **Orientation recovery** | The corner order follows the image, not the board. Two training-free clues pick the rotation: (1) the checkerboard parity of the rectified board (the dark squares are those with row + column odd when a1 is dark; a quarter turn flips this), which rules out two rotations, and (2) the side on which White's pieces stand, which decides between the other two. If the pattern is unreadable, the piece clue alone decides. |
+| **Most confident piece per square** | Previously the last detection written to a square silently overwrote earlier ones. |
+| **Plausibility limits and FEN** | At most one king, 8 pawns and 16 pieces per side; extras with the lowest confidence are removed. The position is exported as FEN and validated with `python-chess`. |
+| **Tuned base point and threshold** | The base-point height inside the box and the confidence threshold are chosen on the validation split, never on the test split. |
+| **Robustness** | If no board is found the image is counted as a failure instead of crashing the run, and the failure rate is reported. The detector is loaded once instead of once per image. |
+| **Evaluation** | Besides square accuracy: accuracy on occupied squares and the share of fully correct boards. An ablation compares the original behavior, plus orientation, plus plausibility limits, and an oracle that picks the best rotation with the ground truth (an upper bound, not a method). |
+
+The orientation logic was checked on synthetic photos of a board seen from different angles in all four rotations (12 of 12 recovered, including the case where only the piece colors decide). Those tests use clean, idealized images, so they only show that the logic is correct, not how well it works on real photos.
+
+**Results.** The measured ablation on the real test split is produced by running the notebook (it prints the table and saves it to `twin_results.json`). The numbers of the first version above (61.5 % strict) remain the verified baseline until then.
+
 ---
 
 ## 5. Conclusions and next steps
 
 - Transfer learning and detection clearly outperform the hand-built pipeline wherever the task is well defined (counting and detecting pieces).
 - Fine-tuning the full network beats a frozen-backbone warm-up for counting.
-- Orientation is the main open problem for the digital twin. Possible fixes are using the color pattern of the corner squares (the a1 and h8 squares are dark), the arrangement of the pieces (kings and queens by color), or a learned orientation classifier.
+- Orientation was the main weakness of the first digital twin. The rebuilt notebook recovers it from the checkerboard pattern and the piece colors; the ablation on the test split quantifies the gain.
 - Further improvements: data augmentation for the ResNet baseline, longer YOLO training with a larger model, and replacing the hand-tuned thresholds in the corner detection with a learned detector.
