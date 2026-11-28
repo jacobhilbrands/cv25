@@ -8,7 +8,7 @@ The goal is to recover the state of a chess game from a photograph. The work was
 
 | Assignment | Question | Method | Headline result |
 |---|---|---|---|
-| 1 | Where is the board, and which squares are occupied? | Classical CV (OpenCV) | Works on many photos; sensitive to lighting |
+| 1 | Where is the board, and which squares are occupied? | Classical CV (OpenCV) | Occupied squares: precision 87 %, recall 90 % (50-photo sample) |
 | 2 | How many pieces are on the board? | ResNet50 transfer learning | MAE 0.99, 35 % exact-count accuracy |
 | 3.1 | Which pieces are where in the image? | YOLOv8 object detection | mAP@50 0.983 (YOLOv8n, first version) |
 | 3.2 | What is the position as an 8×8 board? | Detection + homography + orientation recovery ("digital twin") | 61.5 % strict in the first version; improved pipeline described in section 4.2 |
@@ -33,7 +33,16 @@ All code is in this repository: [`01_classical_cv/`](../01_classical_cv), [`02_r
 6. **Occupancy.** For each square only the central region (20 % of the square's side) is examined, which makes the test robust to neighboring pieces leaning into the square. A square counts as occupied if more than 25 % of that region matches the HSV range for white pieces or for black pieces.
 7. **Bounding boxes.** For each occupied square the corners are mapped back through the inverse homography and scaled to the original image size. The script writes the piece count, the 8×8 occupancy matrix and the boxes to a JSON file.
 
-**Result.** The pipeline finds the board and pieces in many scenarios. It is sensitive to lighting and to non-standard setups. On the 50 sample photos it located a board in all 50 (about 0.05 s per photo), reporting between 4 and 31 pieces (median 13). Its occupancy was not scored against ground truth in the original submission; the notebook contains an evaluation that reports occupied-square precision and recall once the dataset's annotations are provided.
+**Result.** The pipeline is fast (about 0.05 s per photo) and needs no training data. It was evaluated on a sample of 50 ChessReD photos (30 from the dataset's training split, 10 each from validation and test; nothing is learned, but the thresholds were tuned by hand on photos like these, so the sample is not a clean held-out set):
+
+| Measure | Result |
+|---|---|
+| Board found | 50 of 50 photos |
+| Occupied squares: precision / recall / F1 | 87.3 % / 90.2 % / 88.7 % |
+| Piece-count error | mean 1.78, median 1 |
+| Playing-area corners vs. annotated corners | mean 0.77 %, median 0.63 %, max 5.04 % of the image diagonal; 48 of 50 under 2 % |
+
+Occupancy is compared with the ground truth in the best of the four board rotations, because the pipeline's orientation is arbitrary. The original submission did not score this assignment against the ground truth; the scores above come from the evaluation cells in `classical_pipeline.ipynb`. Visible errors are boxes on empty squares along the board border, loose or captured pieces beside the board that get counted, and occasional missed pieces.
 
 **Limitations.** The color thresholds were tuned by hand, the pipeline outputs occupancy rather than piece type, and the order of the detected corners depends on how the photo was taken. The last point causes the orientation problem in section 4.
 
