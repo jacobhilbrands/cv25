@@ -148,4 +148,4 @@ python predict.py --model reg_nofreeze --input input.json --output output.json
 | Drive write errors during conversion | Rerun the cell. It resumes and only retries what failed. |
 | Colab disconnected during training | Reconnect, rerun setup and configuration, use the resume cell. |
 | `ModuleNotFoundError: chess_cv` on Colab | Run the first cell, which clones the repository (it must be readable by Colab). |
-| OpenCV 5 | Supported. Two of the 50 sample photos differ by one piece compared with OpenCV 4 because of library numerics. |
+| OpenCV 4 or 5 | Both are supported. Results differ slightly between versions (a box or two on the 50 sample photos; recall 90.2 % with OpenCV 4.10, 89.9 % with 4.11 and 5.1), so compare numbers within one version. |
