@@ -10,7 +10,6 @@ It started as a group submission for the Computer Vision course at the Universit
 01_classical_cv/     chess_cv.py (pipeline and command-line tool), classical_pipeline.ipynb (explanation)
 02_resnet_baseline/  resnet_baseline.ipynb (piece counting, four training variants), predict.py (inference)
 03_yolo_detection/   01_train_detector.ipynb, 02_train_corner_detector.ipynb, 03_digital_twin.ipynb
-tests/               pytest suite on synthetic chessboard photos
 docs/                REPORT.md and the figures used in it
 ```
 
@@ -45,13 +44,13 @@ Tips:
 - Try a short run first. In the ResNet notebook set a small `EPOCHS` and keep one entry in `RUN` (the four variants are regression or classification, each with or without a frozen backbone). In the YOLO notebooks set `MODEL = "yolov8n.pt"` (`"yolov8n-pose.pt"` for the corners) and `EPOCHS = 5`, then use the defaults.
 - After a disconnect, rerun the setup and configuration cells and use the resume cell of the notebook.
 - The setup cells list the contents of the Drive folder if a file is missing.
-- Colab saves notebooks with their outputs. Do not commit those; `pre-commit install` strips outputs on commit.
+- Colab saves notebooks with their outputs. Do not commit those: install `pre-commit` and run `pre-commit install` once, and the outputs are stripped on commit.
 
 ## Running locally
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt -r requirements-dev.txt
+pip install -r requirements.txt
 ```
 
 **Classical pipeline** (no GPU needed). Command line, with `input.json` like `{"image_files": ["photo1.jpg", "photo2.jpg"]}`:
@@ -77,14 +76,6 @@ CHESSRED_DIR=/path/to/folder jupyter notebook 03_yolo_detection/03_digital_twin.
 ```
 
 Training the models locally is possible but slow without a GPU. `02_resnet_baseline/predict.py --model reg_no_freeze` predicts piece counts with a trained checkpoint placed next to the script.
-
-## Tests
-
-```bash
-pytest tests
-```
-
-The tests need no dataset: they warp a known synthetic board into different camera angles and rotations. They cover the classical module and the pure functions of the digital-twin notebook, and they fail if a notebook is committed with outputs. A GitHub Actions workflow is set up to run them with OpenCV 4 and 5.
 
 ## Notes
 

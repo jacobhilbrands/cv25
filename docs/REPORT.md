@@ -1,6 +1,6 @@
 # Chess Position Recognition from Photos: Technical Report
 
-This work started as a group submission (three students) for the Computer Vision course at the University of Porto, based on the [ChessReD](https://data.4tu.nl/articles/dataset/Chess_Recognition_Dataset_ChessReD/21218123) dataset, and was continued afterwards: the classical pipeline was evaluated against the ground truth, the digital twin was extended, a learned board-corner detector was added, and the code was cleaned up and covered by tests.
+This work started as a group submission (three students) for the Computer Vision course at the University of Porto, based on the [ChessReD](https://data.4tu.nl/articles/dataset/Chess_Recognition_Dataset_ChessReD/21218123) dataset, and was continued afterwards: the classical pipeline was evaluated against the ground truth, the digital twin was extended, a learned board-corner detector was added, and the code was cleaned up.
 
 The goal is to recover the state of a chess game from a photograph. The work has four parts that build on each other:
 
@@ -21,7 +21,7 @@ The goal is to recover the state of a chess game from a photograph. The work has
 | 3 | Detection on the test split (YOLOv8n, 10 epochs) | mAP@50 0.983, precision 0.957, recall 0.946 | measured |
 | 4 | Board accuracy, classical corners without orientation handling | 61.5 % strict | measured |
 | 4 | Same, best of the four rotations (diagnostic) | about 97 % | reported in the course submission, not re-measured |
-| 4 | Learned corner detector; extended twin (orientation recovery, plausibility limits, learned corners) | corner error, orientation accuracy, board accuracy | implemented and tested on synthetic data, **not yet run on the dataset** |
+| 4 | Learned corner detector; extended twin (orientation recovery, plausibility limits, learned corners) | corner error, orientation accuracy, board accuracy | implemented, **not yet run on the dataset** |
 
 "Measured" means the number was produced by the code in this repository or by the course submission's notebooks, as described in the sections below. The last row is explicit about what is still open: the notebooks that train and evaluate the corner detector and the extended twin print their tables when they are run (training needs a GPU, see the README), and those numbers will be added here.
 
@@ -161,8 +161,6 @@ An earlier attempt in the course project, a CNN that regressed the corners, got 
 \*The code that produced the 97 % figure compared only the unrotated board. The evaluation in the notebook now computes strict and rotation-invariant accuracy in one run, so the figure can be confirmed by running it.
 
 The gap between 61.5 % and about 97 % suggests that detection and square assignment are accurate and that the weak point is board orientation: the corner order of the classical finder follows the photo, so the board is often rotated by a multiple of 90° relative to the ground truth.
-
-**Tests.** The pure functions of the pipeline (board finding, orientation recovery, square assignment, FEN, plausibility limits, the learned-corner geometry and the pose-label conversion) are covered by a pytest suite on synthetic chessboard photos: a known board is warped into three camera angles and four rotations (12 of 12 cases recovered, plus the case where only the piece colors decide). These photos are clean and idealized, so the tests show that the logic is correct, not how well it works on real photos.
 
 ---
 
