@@ -22,7 +22,7 @@ Training needs a GPU, so it is meant for Colab.
 
 1. Put `annotations.json` and the dataset zip in one folder of your Google Drive: `chessred2k.zip` for the notebooks in `03_yolo_detection/`, `chessred.zip` (the full dataset) for the ResNet notebook.
 2. Open a notebook in Colab (File, Open notebook, GitHub tab) and choose a GPU runtime (Runtime, Change runtime type). `!nvidia-smi` should print a GPU.
-3. In the setup cell (the one that mounts Drive), set `DRIVE_FOLDER` to your Drive folder from step 1 (the path below "My Drive", for example `Uni/ChessReD`), then run the cells from the top. The first cell mounts Drive and asks for permission.
+3. In the setup cell (the one that mounts Drive), set `DRIVE_FOLDER` to your Drive folder from step 1 (the path below "My Drive", for example `Projects/ChessReD`), then run the cells from the top. The first cell mounts Drive and asks for permission.
 
 | Notebook | Reads from the Drive folder | Writes to it |
 |---|---|---|
