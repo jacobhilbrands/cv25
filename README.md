@@ -4,7 +4,7 @@ Three computer-vision approaches to the same problem: **recognizing chess pieces
 
 | # | Approach | Task | Key result |
 |---|----------|------|------------|
-| 1 | Classical CV (OpenCV: color masking, Hough lines, perspective warp) | Locate the board and detect pieces on it | Finds the board and pieces in many photos; sensitive to lighting and unusual setups (qualitative, no metric reported) |
+| 1 | Classical CV (OpenCV: color masking, Hough lines, perspective warp) | Locate the board and detect pieces on it | Occupied squares: precision 87 %, recall 90 % (50-photo sample); board found in 50 of 50 |
 | 2 | Transfer learning (ResNet50, two-phase fine-tuning) | Estimate the number of pieces on the board (regression vs. 32-class classification) | Best: regression with full fine-tuning, MAE 0.99, 35 % exact-count accuracy |
 | 3 | Object detection (YOLOv8) + "digital twin" | Detect and classify 12 piece types, then rebuild the board as an 8×8 grid | mAP@50 **0.983**, precision 0.957, recall 0.946; board accuracy 61 % strict, **97 %** when the board orientation is ignored |
 
@@ -16,7 +16,7 @@ A hand-engineered pipeline without any learning: normalize the luminosity (LAB c
 
 - `chess_cv.py` is the pipeline as a small, documented module with a command-line interface: `python chess_cv.py --input input.json --output output.json` (input `{"image_files": [...]}`, output piece count, 8×8 occupancy matrix and boxes per image).
 - `classical_pipeline.ipynb` walks through every step on one photo, runs a whole folder, lists the most suspicious results and, if `annotations.json` is available, reports occupancy precision and recall.
-- On the 50 sample photos the board was found in all 50 and the output is identical to the original course script. The notebook adds the numbers against the ground truth once you point it to the annotations.
+- Results on a sample of 50 ChessReD photos, scored against the annotations: occupied-square **precision 87.3 %, recall 90.2 %, F1 88.7 %**; piece-count error 1.78 on average (median 1); the playing-area corners lie within 0.77 % of the image diagonal on average (48 of 50 photos under 2 %). The board was found in all 50.
 
 ## 2. ResNet50 baseline (`02_resnet_baseline/`)
 
