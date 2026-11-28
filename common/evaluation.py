@@ -90,6 +90,16 @@ def occupancy_metrics(pred_boards, gt_boards, rotation_invariant=True):
             "rotation_invariant": bool(rotation_invariant)}
 
 
+def occupancy_metrics_both(pred_boards, gt_boards):
+    """Occupancy metrics in both modes as one flat dict: keys end in _strict (orientation must match) or
+    _rotation_invariant (best of four rotations). Use the second for methods that do not know the orientation."""
+    out = {"n": len(gt_boards)}
+    for mode, flag in (("strict", False), ("rotation_invariant", True)):
+        m = occupancy_metrics(pred_boards, gt_boards, rotation_invariant=flag)
+        out.update({f"{k}_{mode}": v for k, v in m.items() if k not in ("n", "rotation_invariant")})
+    return out
+
+
 # --- Task 3: counting -------------------------------------------------------------------------------------------
 def count_metrics(y_true, y_pred):
     """MSE and MAE on the (possibly continuous) prediction; accuracy, macro recall and macro precision on the rounded
