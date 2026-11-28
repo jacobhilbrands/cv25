@@ -10,15 +10,15 @@ It started as a group submission for the Computer Vision course at the Universit
 |---|---|---|---|---|
 | `01_classical_cv/chess_cv.py` | The classical pipeline (OpenCV) as a command-line tool and a module: finds the board, the occupied squares and a box per piece | a JSON list of photos | a JSON file with count, 8×8 matrix, boxes | on your computer |
 | `01_classical_cv/classical_pipeline.ipynb` | Explains `chess_cv.py` step by step, runs a folder of photos and evaluates against the annotations | photos, optionally `annotations.json` | figures and numbers | locally or Colab, no GPU |
-| `02_resnet_baseline/resnet_baseline.ipynb` | Piece counting with ResNet50, four variants (regression or classification, backbone frozen or not) | dataset zip, `annotations.json` | checkpoints in `models/` | Colab with GPU |
-| `02_resnet_baseline/predict.py` | Predicts piece counts for a list of photos with a trained checkpoint | a checkpoint, a JSON list of photos | a JSON file | on your computer |
-| `03_yolo_detection/01_train_detector.ipynb` | Trains the YOLOv8 piece detector (12 classes) and evaluates it | dataset zip, `annotations.json` | `yolo_format/`, `runs/`, `finetuned-yolo.pt` | Colab with GPU |
-| `03_yolo_detection/02_train_corner_detector.ipynb` | Trains a YOLOv8-pose model for the four board corners | dataset zip, `annotations.json` | `runs_corners/`, `finetuned-corners.pt` | Colab with GPU |
-| `03_yolo_detection/03_digital_twin.ipynb` | Turns a photo into an 8×8 board and a FEN string, and evaluates it | `annotations.json`, `yolo_format/`, `finetuned-yolo.pt`, optionally `finetuned-corners.pt` | `twin_results.json` | Colab or locally, a CPU is enough |
-| `04_foundation_models/foundation_models.ipynb` | Compares vision transformers (frozen DINOv2 with a small head, zero-shot OWLv2) with the ResNet and YOLO on piece counting, on the same test photos | dataset zip, `annotations.json`, `finetuned-yolo.pt`, optionally a ResNet checkpoint | `foundation_results.json`, cached features in `features/` | Colab with GPU |
+| `02_resnet_counting/resnet_counting.ipynb` | Piece counting with ResNet50, four variants (regression or classification, backbone frozen or not) | dataset zip, `annotations.json` | checkpoints in `models/` | Colab with GPU |
+| `02_resnet_counting/predict.py` | Predicts piece counts for a list of photos with a trained checkpoint | a checkpoint, a JSON list of photos | a JSON file | on your computer |
+| `03_yolo_pipeline/01_train_piece_detector.ipynb` | Trains the YOLOv8 piece detector (12 classes) and evaluates it | dataset zip, `annotations.json` | `yolo_format/`, `runs/`, `finetuned-yolo.pt` | Colab with GPU |
+| `03_yolo_pipeline/02_train_board_corner_detector.ipynb` | Trains a YOLOv8-pose model for the four board corners | dataset zip, `annotations.json` | `runs_corners/`, `finetuned-corners.pt` | Colab with GPU |
+| `03_yolo_pipeline/03_digital_twin.ipynb` | Turns a photo into an 8×8 board and a FEN string, and evaluates it | `annotations.json`, `yolo_format/`, `finetuned-yolo.pt`, optionally `finetuned-corners.pt` | `twin_results.json` | Colab or locally, a CPU is enough |
+| `04_foundation_models/01_counting.ipynb` | Compares vision transformers (frozen DINOv2 with a small head, zero-shot OWLv2) with the ResNet and YOLO on piece counting, on the same test photos | dataset zip, `annotations.json`, `finetuned-yolo.pt`, optionally a ResNet checkpoint | `foundation_results.json`, cached features in `features/` | Colab with GPU |
 | `docs/REPORT.md`, `docs/figures/` | Methods, results and the figures | | | read |
 
-The notebooks never read each other. They share files through one folder (on Colab your Google Drive folder, locally the folder in `CHESSRED_DIR`), so in `03_yolo_detection/` run notebooks `01` and `02` before `03`, and `01` before `04_foundation_models`. The twin works without the corner weights and then uses the classical board finder.
+The notebooks never read each other. They share files through one folder (on Colab your Google Drive folder, locally the folder in `CHESSRED_DIR`), so in `03_yolo_pipeline/` run notebooks `01` and `02` before `03`, and `01` before `04_foundation_models`. The twin works without the corner weights and then uses the classical board finder.
 
 The photos and annotations of the dataset are not included. Download ChessReD and respect its license.
 
@@ -74,10 +74,10 @@ It reads photos from `../data/assignment1/images` and the annotations from `../d
 These run on the CPU once the weights are available locally. Set `CHESSRED_DIR` to a folder with `annotations.json`, `yolo_format/images/val` and `yolo_format/images/test`, and the weights files, then start the notebook:
 
 ```bash
-CHESSRED_DIR=/path/to/folder jupyter notebook 03_yolo_detection/03_digital_twin.ipynb
+CHESSRED_DIR=/path/to/folder jupyter notebook 03_yolo_pipeline/03_digital_twin.ipynb
 ```
 
-`02_resnet_baseline/predict.py --model reg_nofreeze` predicts piece counts with a trained checkpoint placed next to the script. Training the models locally is possible but slow without a GPU.
+`02_resnet_counting/predict.py --model reg_nofreeze` predicts piece counts with a trained checkpoint placed next to the script. Training the models locally is possible but slow without a GPU.
 
 ## Notes
 

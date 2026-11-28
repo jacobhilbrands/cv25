@@ -71,7 +71,7 @@ A one-off check (the script is not part of the repository) tuned the occupancy t
 - **Regression:** one output, mean squared error, prediction rounded to an integer for the accuracy.
 - **Classification:** 32 classes, cross-entropy with label smoothing 0.1.
 
-**Setup** (`02_resnet_baseline/resnet_baseline.ipynb`):
+**Setup** (`02_resnet_counting/resnet_counting.ipynb`):
 
 - Data: the official train, validation and test split of the 2k subset (1442, 330 and 306 photos). The label of a photo is the number of occupied squares, taken from the annotations.
 - ImageNet-pretrained ResNet50. Photos are resized to 256×256, center-cropped to 224×224 and normalized.
@@ -97,14 +97,14 @@ A one-off check (the script is not part of the repository) tuned the occupancy t
 - Fine-tuning the whole network from the start clearly beats a head-only warm-up, in both formulations.
 - Regression is best, with a mean error of about one piece. A likely reason is that classification treats "12 pieces" and "13 pieces" as unrelated labels, while regression can exploit that nearby counts are similar.
 - Exact-count accuracy (35 %) looks low, but the MAE shows that predictions are on average only about one piece off.
-- `02_resnet_baseline/predict.py` is the inference script; it defaults to the best model (regression, no freeze).
+- `02_resnet_counting/predict.py` is the inference script; it defaults to the best model (regression, no freeze).
 - The ResNet's counting error and the classical pipeline's count error (part 1) were measured on different images, so they are not directly comparable.
 
 ---
 
 ## 3. Piece detection with YOLOv8
 
-**Setup** (`03_yolo_detection/01_train_detector.ipynb`; the numbers below are from the course submission, which used YOLOv8n):
+**Setup** (`03_yolo_pipeline/01_train_piece_detector.ipynb`; the numbers below are from the course submission, which used YOLOv8n):
 
 - The dataset's annotations are converted to the YOLO format (images, label files, `data.yaml`), and the official train, validation and test split of the 2k subset is used.
 - The photos are high resolution, which makes training slow, so they are resized to 512×512.
@@ -135,7 +135,7 @@ The notebook is configured for a larger model (`yolov8s`, 15 epochs, early stopp
 
 The ChessReD annotations contain the four corners of the 8×8 playing area for the 2078 images of the 2k subset. Their names follow the **chess board, not the photo**: in every case we could check (every image with a piece on a corner square, 2,734 cases) `bottom_left` is a1, `bottom_right` is h1, `top_right` is h8 and `top_left` is a8. In the photos, `top_left` is the upper-left point in only about a quarter of the images, so the board is turned in the others.
 
-A model that predicts the corners in this fixed order therefore also gives the board orientation. `02_train_corner_detector.ipynb` trains a YOLOv8-pose model with one class (the board) and four keypoints (a8, h8, h1, a1) on the official split (1442 training, 330 validation, 306 test images). Horizontal flips and mosaic are switched off, because mirroring a board turns a1 into h1. The notebook reports the corner error as a percentage of the image diagonal, and how often the corner order (the orientation) is right.
+A model that predicts the corners in this fixed order therefore also gives the board orientation. `02_train_board_corner_detector.ipynb` trains a YOLOv8-pose model with one class (the board) and four keypoints (a8, h8, h1, a1) on the official split (1442 training, 330 validation, 306 test images). Horizontal flips and mosaic are switched off, because mirroring a board turns a1 into h1. The notebook reports the corner error as a percentage of the image diagonal, and how often the corner order (the orientation) is right.
 
 An earlier attempt in the course project, a CNN that regressed the corners, got close but was never exact enough. Whether the pose model is precise enough is part of what the notebook measures.
 
@@ -169,7 +169,7 @@ The gap between 61.5 % and about 97 % suggests that detection and square assignm
 
 ## 5. Comparison with vision transformers
 
-**Goal.** See how large pretrained vision transformers compare with the models above on one task all of them can do: counting the pieces on the board from a photo. `04_foundation_models/foundation_models.ipynb` runs all methods on the same test photos (the 306 test photos of the 2k subset), with the label and the metrics of part 2 (MSE, MAE, exact-count accuracy, macro recall and precision), plus a baseline that always predicts the training mean. Settings (the confidence thresholds of the detectors, the epoch of the heads) are chosen on the validation photos, and the test photos are used once.
+**Goal.** See how large pretrained vision transformers compare with the models above on one task all of them can do: counting the pieces on the board from a photo. `04_foundation_models/01_counting.ipynb` runs all methods on the same test photos (the 306 test photos of the 2k subset), with the label and the metrics of part 2 (MSE, MAE, exact-count accuracy, macro recall and precision), plus a baseline that always predicts the training mean. Settings (the confidence thresholds of the detectors, the epoch of the heads) are chosen on the validation photos, and the test photos are used once.
 
 | Method | What it is | Supervision on this dataset |
 |---|---|---|
