@@ -37,13 +37,15 @@ Fine-tuning the backbone clearly helps. Regression gives lower error because it 
 
 ## 3. YOLOv8 detection and digital twin (`03_yolo_detection/`)
 
-**`01_train_detector.ipynb`** fine-tunes a COCO-pretrained YOLOv8 to detect 12 classes (6 piece types × 2 colors). Model size, epochs and image size are set in one configuration cell, runs are stored on Drive with resume support, and the best weights (not the last epoch) are exported. Evaluation reports mAP@50 and mAP@50-95, a per-class table and a confusion matrix.
+Three notebooks, run in this order:
 
-**`03_digital_twin.ipynb`** turns a photo into a position: find the board and rectify it, detect the pieces, map each piece's base point to a square, recover the board orientation, drop impossible extras, and output a FEN string and a rendered board with errors highlighted. An ablation on the test split quantifies what each step adds.
+- **`01_train_detector.ipynb`** fine-tunes a COCO-pretrained YOLOv8 to detect 12 classes (6 piece types × 2 colors). Model size, epochs and image size are set in one configuration cell, runs are stored on Drive with resume support, and the best weights (not the last epoch) are exported. Evaluation reports mAP@50 and mAP@50-95, a per-class table and a confusion matrix.
+- **`02_train_corner_detector.ipynb`** trains a YOLOv8-pose model that finds the four corners of the playing area. The dataset's corner names follow the chess board (a1 is always `bottom_left`, checked on all 2078 annotated images), so predicting the corners in that order also gives the **board orientation**, which was the main weakness of the first version.
+- **`03_digital_twin.ipynb`** turns a photo into a position: find the board (learned corners, classical finder as fallback), detect the pieces, map each piece's base point to a square, drop impossible extras, and output a FEN string and a rendered board with errors highlighted. An ablation on the test split quantifies what each step adds, and the two board finders are compared against the annotated corners.
 
 ![YOLO predictions](docs/figures/yolo_predictions_1.png)
 
-Results of the original version (YOLOv8n, 10 epochs): mAP@50 0.983, precision 0.957, recall 0.946. Its board accuracy was 61 % strict and about 97 % when the board rotation was ignored, which showed that **orientation**, not detection, was the weak point. The new notebooks add an explicit orientation step (checkerboard parity plus the side White stands on) and write their measured numbers to `twin_results.json`.
+Results of the original version (YOLOv8n, 10 epochs): mAP@50 0.983, precision 0.957, recall 0.946. Its board accuracy was 61 % strict and about 97 % when the board rotation was ignored, which showed that **orientation**, not detection, was the weak point. The new notebooks add the learned corner detector (which fixes the orientation by its corner order), keep an orientation heuristic (checkerboard parity plus the side White stands on) for the classical fallback, and write their measured numbers to `twin_results.json`. These runs on Colab are still to be done, so the numbers above are those of the first version.
 
 ## Running it
 
@@ -59,7 +61,7 @@ export CHESSRED_DIR=/path/to/chessred   # folder with annotations.json and the i
 jupyter notebook
 ```
 
-The dataset is not included. Download ChessReD from the link above. Run the notebooks of assignment 3 in order: `01_train_detector.ipynb` converts the data, trains YOLO and writes `finetuned-yolo.pt`; `03_digital_twin.ipynb` loads those weights. A GPU is needed for training (Colab: T4).
+The dataset is not included. Download ChessReD from the link above. Run the notebooks of assignment 3 in order: `01_train_detector.ipynb` converts the data, trains YOLO and writes `finetuned-yolo.pt`; `02_train_corner_detector.ipynb` writes `finetuned-corners.pt`; `03_digital_twin.ipynb` loads both. A GPU is needed for training (Colab: T4). **A step-by-step guide for Colab and for the Mac is in [`docs/RUNNING.md`](docs/RUNNING.md).**
 
 ## Tests
 
@@ -75,8 +77,9 @@ The tests use synthetic chessboard photos (a known board warped into different c
 ```
 01_classical_cv/     chess_cv.py (OpenCV pipeline + CLI) and classical_pipeline.ipynb
 02_resnet_baseline/  ResNet50 notebook + predict.py
-03_yolo_detection/   01_train_detector.ipynb (YOLOv8) and 03_digital_twin.ipynb
+03_yolo_detection/   01_train_detector, 02_train_corner_detector, 03_digital_twin (notebooks)
 docs/REPORT.md       Full technical report (all three assignments)
+docs/RUNNING.md      How to run everything on Colab and on a Mac
 docs/figures/        Figures used in the report
 tests/               pytest suite on synthetic chessboard photos
 ```

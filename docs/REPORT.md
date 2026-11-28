@@ -150,6 +150,7 @@ The discussion above points at one cause: the board is often rotated. The notebo
 
 | Change | Why |
 |---|---|
+| **Learned board corners** | A YOLOv8-pose model (`02_train_corner_detector.ipynb`) predicts the four corners of the playing area, trained on the 2078 annotated images of the 2k subset. The annotation names follow the chess board, not the photo: the corner `bottom_left` is always a1, `bottom_right` is h1, `top_right` is h8 and `top_left` is a8 (checked on all 2078 images, while in about 75 % of the photos the board is rotated relative to the image). Predicting the corners in this order therefore also fixes the board orientation. The classical finder remains as a fallback and as a baseline; both are compared with the annotated corners. |
 | **Orientation recovery** | The corner order follows the image, not the board. Two training-free clues pick the rotation: (1) the checkerboard parity of the rectified board (the dark squares are those with row + column odd when a1 is dark; a quarter turn flips this), which rules out two rotations, and (2) the side on which White's pieces stand, which decides between the other two. If the pattern is unreadable, the piece clue alone decides. |
 | **Most confident piece per square** | Previously the last detection written to a square silently overwrote earlier ones. |
 | **Plausibility limits and FEN** | At most one king, 8 pawns and 16 pieces per side; extras with the lowest confidence are removed. The position is exported as FEN and validated with `python-chess`. |
@@ -157,9 +158,9 @@ The discussion above points at one cause: the board is often rotated. The notebo
 | **Robustness** | If no board is found the image is counted as a failure instead of crashing the run, and the failure rate is reported. The detector is loaded once instead of once per image. |
 | **Evaluation** | Besides square accuracy: accuracy on occupied squares and the share of fully correct boards. An ablation compares the original behavior, plus orientation, plus plausibility limits, and an oracle that picks the best rotation with the ground truth (an upper bound, not a method). |
 
-The orientation logic was checked on synthetic photos of a board seen from different angles in all four rotations (12 of 12 recovered, including the case where only the piece colors decide). Those tests use clean, idealized images, so they only show that the logic is correct, not how well it works on real photos.
+The orientation heuristic below is used for the classical corners and as a cross-check of the corner model. The logic was checked on synthetic photos of a board seen from different angles in all four rotations (12 of 12 recovered, including the case where only the piece colors decide). Those tests use clean, idealized images, so they only show that the logic is correct, not how well it works on real photos.
 
-**Results.** The measured ablation on the real test split is produced by running the notebook (it prints the table and saves it to `twin_results.json`). The numbers of the first version above (61.5 % strict) remain the verified baseline until then.
+**Results.** The measured corner errors and the ablation on the real test split are produced by running the notebooks on Colab (it prints the table and saves it to `twin_results.json`). The numbers of the first version above (61.5 % strict) remain the verified baseline until then.
 
 ---
 
