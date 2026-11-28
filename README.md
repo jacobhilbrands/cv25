@@ -44,7 +44,7 @@ Tips:
 - Try a short run first. In the ResNet notebook set a small `EPOCHS` and keep one entry in `RUN` (the four variants are regression or classification, each with or without a frozen backbone). In the YOLO notebooks set `MODEL = "yolov8n.pt"` (`"yolov8n-pose.pt"` for the corners) and `EPOCHS = 5`, then use the defaults.
 - After a disconnect, rerun the setup and configuration cells and use the resume cell of the notebook.
 - The setup cells list the contents of the Drive folder if a file is missing.
-- Colab saves notebooks with their outputs. Do not commit those: install `pre-commit` and run `pre-commit install` once, and the outputs are stripped on commit.
+- Notebooks are meant to be committed **with their outputs**, so that the results are visible on GitHub. After a Colab run, save the notebook (File, Download .ipynb, or File, Save a copy in GitHub). Before committing, clear noisy cells such as install logs and keep the file small, because GitHub does not render very large notebooks. Outputs can contain dataset photos, so check the dataset license before publishing them.
 
 ## Running locally
 
