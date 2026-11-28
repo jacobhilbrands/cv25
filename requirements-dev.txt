@@ -1,0 +1,3 @@
+pytest
+nbstripout
+pre-commit
