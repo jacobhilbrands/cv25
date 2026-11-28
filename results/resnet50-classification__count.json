@@ -1,0 +1,21 @@
+{
+  "method": "ResNet50 classification",
+  "task": "count",
+  "status": "reported",
+  "dataset": "ChessReD 2k test split (306 photos)",
+  "n_photos": 306,
+  "supervision": "piece counts",
+  "settings": {
+    "epochs": 30
+  },
+  "notes": "From the course submission; not re-measured with the notebook in this repository. All layers fine-tuned.",
+  "metrics": {
+    "n": 306,
+    "mse": 5.712418,
+    "mae": 1.699346,
+    "accuracy": 0.320261,
+    "macro_recall": 0.190499,
+    "macro_precision": 0.161461
+  },
+  "created": "2026-11-28"
+}

@@ -1,0 +1,21 @@
+{
+  "method": "ResNet50 regression (backbone frozen first)",
+  "task": "count",
+  "status": "reported",
+  "dataset": "ChessReD 2k test split (306 photos)",
+  "n_photos": 306,
+  "supervision": "piece counts",
+  "settings": {
+    "epochs": 30
+  },
+  "notes": "From the course submission; not re-measured with the notebook in this repository. Head only for the first epochs, then all layers.",
+  "metrics": {
+    "n": 306,
+    "mse": 4.208128,
+    "mae": 1.62103,
+    "accuracy": 0.20915,
+    "macro_recall": 0.237907,
+    "macro_precision": 0.245642
+  },
+  "created": "2026-11-28"
+}

@@ -1,0 +1,19 @@
+{
+  "method": "YOLOv8n + classical board finder (course submission)",
+  "task": "twin",
+  "status": "reported",
+  "dataset": "ChessReD 2k test split (306 photos)",
+  "n_photos": 306,
+  "supervision": "boxes of every piece; board finder without training",
+  "settings": {
+    "model": "yolov8n",
+    "epochs": 10
+  },
+  "notes": "Strict accuracy 61.5 % from the course notebook. The rotation-invariant figure (about 97 %) is from the course report; the code behind it only compared the unrotated board, so it has not been confirmed.",
+  "metrics": {
+    "n": 306,
+    "square_accuracy_strict": 0.6152,
+    "square_accuracy_rotation_invariant": 0.97
+  },
+  "created": "2026-11-28"
+}

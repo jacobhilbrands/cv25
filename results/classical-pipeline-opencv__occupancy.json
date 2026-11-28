@@ -1,0 +1,24 @@
+{
+  "method": "Classical pipeline (OpenCV)",
+  "task": "occupancy",
+  "status": "measured",
+  "dataset": "ChessReD sample of 50 photos (not the official test split)",
+  "n_photos": 50,
+  "supervision": "none (hand-made rules)",
+  "settings": {
+    "opencv": "4.11.0"
+  },
+  "notes": "",
+  "metrics": {
+    "n": 50,
+    "precision_strict": 0.48599439775910364,
+    "recall_strict": 0.5007215007215007,
+    "f1_strict": 0.4932480454868514,
+    "exact_occupancy_strict": 0.08,
+    "precision_rotation_invariant": 0.8725490196078431,
+    "recall_rotation_invariant": 0.898989898989899,
+    "f1_rotation_invariant": 0.8855721393034826,
+    "exact_occupancy_rotation_invariant": 0.26
+  },
+  "created": "2026-11-28"
+}

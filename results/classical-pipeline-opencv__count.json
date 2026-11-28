@@ -1,0 +1,21 @@
+{
+  "method": "Classical pipeline (OpenCV)",
+  "task": "count",
+  "status": "measured",
+  "dataset": "ChessReD sample of 50 photos (not the official test split)",
+  "n_photos": 50,
+  "supervision": "none (hand-made rules)",
+  "settings": {
+    "opencv": "4.11.0"
+  },
+  "notes": "count = number of occupied squares",
+  "metrics": {
+    "n": 50,
+    "mse": 7.94,
+    "mae": 1.82,
+    "accuracy": 0.34,
+    "macro_recall": 0.32844444444444443,
+    "macro_precision": 0.3557142857142857
+  },
+  "created": "2026-11-28"
+}
