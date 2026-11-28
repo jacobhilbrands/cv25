@@ -60,14 +60,14 @@ data/assignment1/images/*.jpg        # the 50 sample photos
 3. Run the cells from the top. The first cell mounts Drive (a Google permission dialog appears once).
 
 ### B1. Piece detector: `03_yolo_detection/01_train_detector.ipynb`
-1. Run the setup and configuration cells. First do a **short test run**: set `MODEL = "yolov8n.pt"` and `EPOCHS = 5` so you see how fast your runtime is. (I have not timed training on Colab.) When it works, set `MODEL = "yolov8s.pt"`, `EPOCHS = 30` for the real run.
+1. Run the setup and configuration cells. First do a **short test run**: set `MODEL = "yolov8n.pt"` and `EPOCHS = 5` so you see how fast your runtime is. (I have not timed training on Colab.) When it works, use `MODEL = "yolov8s.pt"` with `EPOCHS = 15` (the default) for the real run; early stopping ends it sooner if the validation score stops improving.
 2. Run the conversion cell. It writes the YOLO dataset to Drive (`yolo_format/`) and can be run again after an interruption; finished images are skipped.
 3. Run the training cell. If Colab disconnects, reconnect, rerun the setup and configuration cells and use the *resume* cell instead.
 4. Run the export cell: it writes `finetuned-yolo.pt` to Drive.
 5. Run the evaluation cells and note mAP@50, mAP@50-95, precision and recall.
 
 ### B2. Corner detector: `03_yolo_detection/02_train_corner_detector.ipynb`
-1. Setup and configuration. Again try `MODEL = "yolov8n-pose.pt"`, `EPOCHS = 5` first.
+1. Setup and configuration. Again try `MODEL = "yolov8n-pose.pt"`, `EPOCHS = 5` first, then the default (`yolov8s-pose.pt`, `EPOCHS = 30`). Corner accuracy benefits from more epochs than the piece detector, so it gets more.
 2. The check cell should show that a1 is always next to `bottom_left`, h1 next to `bottom_right`, and so on. This is the assumption the whole approach rests on.
 3. Convert (to Colab's local disk, so it is repeated in every new session), train, export. The export writes `finetuned-corners.pt` to Drive.
 4. The evaluation cell prints the corner error and how often the corner order (orientation) is right. **This is the key number of this notebook.**
