@@ -128,7 +128,8 @@ def find_board_corners(img):
 
 # --- Step 4: rectify ---------------------------------------------------------------------------
 def order_corners(corners):
-    """Order corner points: two upper points by x, then two lower points by x (top-left, top-right, ...)."""
+    """Order corner points as [upper-left, upper-right, lower-left, lower-right]: the two upper points by x,
+    then the two lower points by x. This is the order of the destination points in `warp_board`."""
     corners = sorted(corners, key=lambda p: p[1])
     top_two = sorted(corners[:2], key=lambda p: p[0])
     bottom_two = sorted(corners[2:], key=lambda p: p[0])
