@@ -97,7 +97,8 @@ def line_intersections(segments):
 def board_polygon(points, shape):
     """Corner polygon of the board: convex hull of the in-image intersection points, simplified.
 
-    Returns an (k, 2) array (usually k = 4) or None if there are too few points."""
+    The hull is simplified with growing tolerance until exactly 4 corners remain. Returns a (k, 2) array
+    (k = 4 unless no 4-gon was found) or None if there are too few points."""
     if len(points) < 4:
         return None
     h, w = shape[:2]
@@ -105,10 +106,15 @@ def board_polygon(points, shape):
     if len(inside) < 4:
         return None
     hull = cv2.convexHull(inside.astype(np.float32))
-    approx = cv2.approxPolyDP(hull, APPROX_EPSILON * cv2.arcLength(hull, True), True)
-    if len(approx) < 4:
+    perimeter = cv2.arcLength(hull, True)
+    first = cv2.approxPolyDP(hull, APPROX_EPSILON * perimeter, True)
+    if len(first) < 4:
         return None
-    return approx.reshape(-1, 2)
+    for epsilon in (APPROX_EPSILON, 0.03, 0.04, 0.05, 0.07, 0.10):   # coarser until exactly 4 corners remain
+        approx = cv2.approxPolyDP(hull, epsilon * perimeter, True)
+        if len(approx) == 4:
+            return approx.reshape(-1, 2)
+    return first.reshape(-1, 2)                                      # no 4-gon found: keep the first result
 
 
 def find_board_corners(img):
