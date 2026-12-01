@@ -5,7 +5,7 @@ One call prepares everything a notebook needs:
     paths = colab_setup.setup("MyDriveFolder")
 
 - mounts Google Drive,
-- finds your Drive folder (the one that holds annotations.json and the dataset zip),
+- finds your Drive folder (the one that holds the dataset zip, and annotations.json unless it is inside the zip),
 - unpacks the dataset to Colab's fast local disk (or only the first few photos, or nothing),
 - creates a results folder in your Drive folder.
 
@@ -39,13 +39,21 @@ def _find_zip(work_dir):
     return zip_path
 
 
+def _annotations_member(zip_path):
+    """Name of annotations.json inside the zip, or None."""
+    with zipfile.ZipFile(zip_path) as z:
+        return next((n for n in z.namelist() if os.path.basename(n) == "annotations.json" and not n.startswith("__MACOSX")), None)
+
+
 def setup(drive_folder, *, dataset=True, photos=None, annotations=True):
     """Prepare Drive and the data. Returns the paths as a namespace.
 
-    drive_folder: folder inside "My Drive" with annotations.json and the dataset zip.
+    drive_folder: folder inside "My Drive" with the dataset zip. annotations.json is taken from this folder if it is
+                  there, otherwise from inside the zip.
     dataset:      unpack the dataset zip to the local disk (skipped when it is already there).
     photos:       instead of the whole dataset, take only the first `photos` photos into a flat folder (photo_dir).
-    annotations:  require annotations.json (copied to the local disk when the dataset is unpacked).
+    annotations:  require annotations.json; it ends up at <data_dir>/annotations.json (or stays in the Drive folder
+                  when nothing is unpacked and the file is there).
     """
     _mount_drive()
     work_dir = f"{DRIVE_ROOT}/{drive_folder}"
@@ -55,15 +63,14 @@ def setup(drive_folder, *, dataset=True, photos=None, annotations=True):
     results_dir = f"{work_dir}/results"
     os.makedirs(results_dir, exist_ok=True)
     paths = SimpleNamespace(data_dir=DATA_DIR, work_dir=work_dir, results_dir=results_dir, annotations=None, zip_path=None, photo_dir=None)
+    local_annotations = f"{DATA_DIR}/annotations.json"
+    drive_annotations = f"{work_dir}/annotations.json"
+    unpacked_member = None                                      # where annotations.json lands when the whole zip is unpacked
 
-    if annotations:
-        source = f"{work_dir}/annotations.json"
-        if not os.path.exists(source):
-            raise FileNotFoundError(f"annotations.json not found in {work_dir}. Found: {sorted(os.listdir(work_dir))}")
-        paths.annotations = source
+    if dataset or photos or (annotations and not os.path.exists(drive_annotations)):
+        paths.zip_path = _find_zip(work_dir)
 
     if photos:                                                   # a handful of photos, flat, no sub folders
-        paths.zip_path = _find_zip(work_dir)
         paths.photo_dir = f"{DATA_DIR}/photos"
         os.makedirs(paths.photo_dir, exist_ok=True)
         if not os.listdir(paths.photo_dir):
@@ -73,15 +80,31 @@ def setup(drive_folder, *, dataset=True, photos=None, annotations=True):
                     with open(os.path.join(paths.photo_dir, os.path.basename(n)), "wb") as f:
                         f.write(z.read(n))
     elif dataset:
-        paths.zip_path = _find_zip(work_dir)
         marker = f"{DATA_DIR}/.unpacked_{os.path.basename(paths.zip_path)}"
         if not os.path.exists(marker):                           # unpack once per Colab session
             with zipfile.ZipFile(paths.zip_path) as z:
                 z.extractall(DATA_DIR)
             open(marker, "w").close()
-        if annotations:
-            shutil.copy(paths.annotations, f"{DATA_DIR}/annotations.json")
-            paths.annotations = f"{DATA_DIR}/annotations.json"
+        unpacked_member = _annotations_member(paths.zip_path)
+
+    if annotations:
+        if os.path.exists(drive_annotations):                    # a file in your Drive folder wins
+            if dataset and not photos:
+                shutil.copy(drive_annotations, local_annotations)
+                paths.annotations = local_annotations
+            else:
+                paths.annotations = drive_annotations
+        else:                                                    # otherwise it is inside the zip
+            member = unpacked_member or _annotations_member(paths.zip_path)
+            if member is None:
+                raise FileNotFoundError(f"annotations.json is neither in {work_dir} nor inside {os.path.basename(paths.zip_path)}.")
+            if unpacked_member and os.path.exists(f"{DATA_DIR}/{member}"):
+                if os.path.abspath(f"{DATA_DIR}/{member}") != os.path.abspath(local_annotations):
+                    shutil.copy(f"{DATA_DIR}/{member}", local_annotations)
+            else:
+                with zipfile.ZipFile(paths.zip_path) as z, open(local_annotations, "wb") as f:
+                    f.write(z.read(member))
+            paths.annotations = local_annotations
 
     print("Drive folder:", work_dir)
     print("results to:  ", results_dir)
@@ -89,4 +112,6 @@ def setup(drive_folder, *, dataset=True, photos=None, annotations=True):
         print("photos:      ", paths.photo_dir, f"({len(os.listdir(paths.photo_dir))} files)")
     elif dataset:
         print("dataset:     ", DATA_DIR, "(from", os.path.basename(paths.zip_path) + ")")
+    if paths.annotations:
+        print("annotations: ", paths.annotations)
     return paths
