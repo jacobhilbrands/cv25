@@ -83,7 +83,7 @@ def setup(drive_folder, *, dataset=True, photos=None, split=None, annotations=Tr
     _mount_drive()
     work_dir = f"{DRIVE_ROOT}/{drive_folder}"
     if not os.path.isdir(work_dir):
-        raise FileNotFoundError(f"Drive folder {work_dir} does not exist. Create it, or set DRIVE_FOLDER to your folder "
+        raise FileNotFoundError(f"Drive folder {work_dir} does not exist. Create it, or set DRIVE_FOLDER in config.env to your folder "
                                 f"(the path below 'My Drive'). Folders in My Drive: {sorted(os.listdir(DRIVE_ROOT))[:25]}")
     results_dir = f"{work_dir}/results"
     os.makedirs(results_dir, exist_ok=True)
