@@ -12,6 +12,7 @@ One call prepares everything a notebook needs:
 The returned object has: data_dir (local disk), work_dir (your Drive folder), results_dir, annotations (path to
 annotations.json), zip_path and photo_dir (when only some photos were extracted).
 """
+import json
 import os
 import shutil
 import zipfile
@@ -45,13 +46,37 @@ def _annotations_member(zip_path):
         return next((n for n in z.namelist() if os.path.basename(n) == "annotations.json" and not n.startswith("__MACOSX")), None)
 
 
-def setup(drive_folder, *, dataset=True, photos=None, annotations=True):
+def _load_annotations(work_dir, zip_path):
+    """annotations.json as a dict, from the Drive folder or from inside the zip."""
+    drive_file = f"{work_dir}/annotations.json"
+    if os.path.exists(drive_file):
+        with open(drive_file) as f:
+            return json.load(f)
+    member = _annotations_member(zip_path)
+    if member is None:
+        raise FileNotFoundError(f"annotations.json is neither in {work_dir} nor inside {os.path.basename(zip_path)}.")
+    with zipfile.ZipFile(zip_path) as z:
+        return json.loads(z.read(member))
+
+
+def _split_members(work_dir, zip_path, split):
+    """Names inside the zip of the photos of one split of the 2k subset (train, val or test)."""
+    anns = _load_annotations(work_dir, zip_path)
+    path_of = {i["id"]: i["path"] for i in anns["images"]}
+    wanted = {os.path.basename(path_of[i]) for i in anns["splits"]["chessred2k"][split]["image_ids"] if i in path_of}
+    with zipfile.ZipFile(zip_path) as z:
+        return [n for n in z.namelist() if n.lower().endswith(IMAGE_SUFFIXES) and os.path.basename(n) in wanted]
+
+
+def setup(drive_folder, *, dataset=True, photos=None, split=None, annotations=True):
     """Prepare Drive and the data. Returns the paths as a namespace.
 
     drive_folder: folder inside "My Drive" with the dataset zip. annotations.json is taken from this folder if it is
                   there, otherwise from inside the zip.
     dataset:      unpack the dataset zip to the local disk (skipped when it is already there).
     photos:       instead of the whole dataset, take only the first `photos` photos into a flat folder (photo_dir).
+    split:        instead of the whole dataset, take the photos of one split of the 2k subset ("train", "val" or "test")
+                  into the flat folder photo_dir. With `photos` as well, only the first `photos` photos of the split.
     annotations:  require annotations.json; it ends up at <data_dir>/annotations.json (or stays in the Drive folder
                   when nothing is unpacked and the file is there).
     """
@@ -67,18 +92,23 @@ def setup(drive_folder, *, dataset=True, photos=None, annotations=True):
     drive_annotations = f"{work_dir}/annotations.json"
     unpacked_member = None                                      # where annotations.json lands when the whole zip is unpacked
 
-    if dataset or photos or (annotations and not os.path.exists(drive_annotations)):
+    if dataset or photos or split or (annotations and not os.path.exists(drive_annotations)):
         paths.zip_path = _find_zip(work_dir)
 
-    if photos:                                                   # a handful of photos, flat, no sub folders
-        paths.photo_dir = f"{DATA_DIR}/photos"
+    if photos or split:                                          # some photos, flat, no sub folders
+        paths.photo_dir = f"{DATA_DIR}/photos" + (f"_{split}" if split else "")
         os.makedirs(paths.photo_dir, exist_ok=True)
-        if not os.listdir(paths.photo_dir):
+        done_marker = f"{paths.photo_dir}/.complete"
+        if not os.path.exists(done_marker):                      # (re)extract unless a complete extraction is there
             with zipfile.ZipFile(paths.zip_path) as z:
-                names = [n for n in z.namelist() if n.lower().endswith(IMAGE_SUFFIXES) and not n.startswith("__MACOSX")]
-                for n in names[:photos]:
+                if split:
+                    names = _split_members(work_dir, paths.zip_path, split)
+                else:
+                    names = [n for n in z.namelist() if n.lower().endswith(IMAGE_SUFFIXES) and not n.startswith("__MACOSX")]
+                for n in (names[:photos] if photos else names):
                     with open(os.path.join(paths.photo_dir, os.path.basename(n)), "wb") as f:
                         f.write(z.read(n))
+            open(done_marker, "w").close()
     elif dataset:
         marker = f"{DATA_DIR}/.unpacked_{os.path.basename(paths.zip_path)}"
         if not os.path.exists(marker):                           # unpack once per Colab session
@@ -109,7 +139,7 @@ def setup(drive_folder, *, dataset=True, photos=None, annotations=True):
     print("Drive folder:", work_dir)
     print("results to:  ", results_dir)
     if paths.photo_dir:
-        print("photos:      ", paths.photo_dir, f"({len(os.listdir(paths.photo_dir))} files)")
+        print("photos:      ", paths.photo_dir, f"({len([f for f in os.listdir(paths.photo_dir) if not f.startswith('.')])} files" + (f", {split} split)" if split else ")"))
     elif dataset:
         print("dataset:     ", DATA_DIR, "(from", os.path.basename(paths.zip_path) + ")")
     if paths.annotations:

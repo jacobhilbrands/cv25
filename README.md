@@ -29,7 +29,7 @@ The tasks contain each other: a digital twin also gives the occupancy and the co
 | Folder / file | What it does | Needs in your Drive folder | Writes | Runtime |
 |---|---|---|---|---|
 | `01_classical_cv/chess_cv.py` | The classical pipeline as a command-line tool and a module: finds the board, the occupied squares and a box per piece | | | on any computer |
-| `01_classical_cv/classical_pipeline.ipynb` | Explains `chess_cv.py` step by step and evaluates Tasks 1 to 3 on the first 50 photos of the dataset | dataset zip (with `annotations.json`) | result files | CPU |
+| `01_classical_cv/classical_pipeline.ipynb` | Explains `chess_cv.py` step by step and evaluates Tasks 1 to 3 on the 306 photos of the official test split | dataset zip (with `annotations.json`) | result files | CPU |
 | `02_resnet_counting/resnet_counting.ipynb` | Task 3 with ResNet50, four variants (regression or classification, backbone frozen first or not) | dataset zip (with `annotations.json`) | `models/`, result files | GPU |
 | `02_resnet_counting/predict.py` | Predicts piece counts for a list of photos with a trained checkpoint | | | on any computer |
 | `03_yolo_pipeline/01_train_piece_detector.ipynb` | Trains the YOLOv8 piece detector (12 classes) and evaluates it | dataset zip (with `annotations.json`) | `yolo_format/`, `runs/`, `finetuned-yolo.pt` | GPU |
@@ -65,7 +65,7 @@ Good to know:
 `01_classical_cv` has two files that do different jobs:
 
 - **`chess_cv.py`** is the pipeline itself: finding the board, rectifying it, deciding which of the 64 squares are occupied and returning a box per piece. It is a Python file and not part of the notebook for three reasons. The course tested the submission by running a script on a JSON list of photos, and this file keeps that interface. The notebooks import the same functions, so the logic exists once and cannot drift apart. And it runs without Jupyter, on any computer.
-- **`classical_pipeline.ipynb`** contains no pipeline code of its own. It calls `chess_cv.py` and explains it: every step on one photo with a picture and a short text, then the first photos of the dataset, the photos with the most errors and the numbers for Tasks 1 to 3.
+- **`classical_pipeline.ipynb`** contains no pipeline code of its own. It calls `chess_cv.py` and explains it: every step on one photo with a picture and a short text, then the first photos of the test split, the photos with the most errors and the numbers for Tasks 1 to 3.
 
 Use the script for results in JSON, the notebook to understand what happens. The script needs only `numpy` and `opencv-python`; with `input.json` like `{"image_files": ["photo1.jpg", "photo2.jpg"]}`:
 

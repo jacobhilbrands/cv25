@@ -107,8 +107,7 @@ The live tables, with the evaluation set and the supervision of every row, are i
 
 | Method | Photos | Mean corner error | Status |
 |---|---|---|---|
-| Classical pipeline | 50-photo sample | 0.77 % of the diagonal (median 0.63 %, max 5.04 %, 48 of 50 under 2 %); board found in 50 of 50 | measured |
-| Classical board finder on the test split | 306 | | not yet run |
+| Classical board finder (`01_classical_cv`) | 306 | corner error, share of photos with a board found | not yet run |
 | Learned corners (YOLOv8-pose) | 306 | corner error, share of correct corner orders | not yet run |
 
 The classical corners are compared in the best cyclic order, because they follow the photo; they are moved inwards by the known margin to the playing area before the comparison.
@@ -117,12 +116,10 @@ The classical corners are compared in the best cyclic order, because they follow
 
 | Method | Photos | Precision / recall / F1 (best rotation) | Status |
 |---|---|---|---|
-| Classical pipeline | 50-photo sample | 87.3 % / 89.9 % / 88.6 % | measured |
+| Classical pipeline (`01_classical_cv`) | 306 | | not yet run |
 | YOLOv8 + classical or learned corners (derived from the twin) | 306 | | not yet run |
 
-With the orientation required to match, the classical F1 is 49.3 %, as expected for a method that does not know the orientation. The numbers are for OpenCV 4.11 and 5.1; OpenCV 4.10 gives recall 90.2 % and F1 88.7 %, because a box or two differ between versions. Visible errors are boxes on empty squares, mostly near the border of the board, and occasional missed pieces.
-
-A one-off check (the script is not part of the repository) tuned the occupancy thresholds (the brightness limit for black pieces, the saturation limit for white pieces and the occupancy ratio) on the 30 training-split photos of the sample and scored the other 20: the held-out F1 did not improve (0.904 with the original values, 0.901 with the best tuned ones). The remaining errors are therefore not a matter of better threshold values.
+The classical notebook also reports the strict variant, where the orientation must match. A method that does not know the orientation is expected to score much lower there than on the best-rotation variant. Visible errors of the pipeline are expected on photos where the board border is hard to separate from the background; the notebook lists the photos with the most errors.
 
 ### Task 3: count
 
@@ -132,10 +129,10 @@ A one-off check (the script is not part of the repository) tuned the occupancy t
 | ResNet50 regression, head first | 306 | 1.62 | 4.21 | 20.9 % | reported |
 | ResNet50 classification, whole network | 306 | 1.70 | 5.71 | 32.0 % | reported |
 | ResNet50 classification, head first | 306 | 2.73 | 16.72 | 30.4 % | reported |
-| Classical pipeline (occupied squares) | 50-photo sample | 1.82 | | | measured |
+| Classical pipeline (occupied squares) | 306 | | | | not yet run |
 | DINOv2 + head, YOLOv8 detections, OWLv2 zero-shot | 306 | | | | not yet run |
 
-Fine-tuning the whole network from the start beats a head-only warm-up, in both formulations. Regression is best, with a mean error of about one piece; a likely reason is that classification treats "12 pieces" and "13 pieces" as unrelated labels, while regression can exploit that nearby counts are similar. The exact-count accuracy (35 %) looks low, but the MAE shows that predictions are on average only about one piece off. The ResNet rows and the classical row were measured on different photos, so they are not directly comparable.
+Fine-tuning the whole network from the start beats a head-only warm-up, in both formulations. Regression is best, with a mean error of about one piece; a likely reason is that classification treats "12 pieces" and "13 pieces" as unrelated labels, while regression can exploit that nearby counts are similar. The exact-count accuracy (35 %) looks low, but the MAE shows that predictions are on average only about one piece off.
 
 ### Task 4: digital twin
 
@@ -149,14 +146,14 @@ Fine-tuning the whole network from the start beats a head-only warm-up, in both 
 
 ## 4. What the results say so far, and what they cannot say
 
-- The four tasks nest, so the weakest link shows up everywhere. The classical pipeline's arbitrary orientation does not matter for counting, but it costs about 40 percentage points of occupancy F1 (88.6 % to 49.3 %) when the orientation must match, and the same effect is the likely explanation of the gap in the course twin. The learned corners are meant to remove it, and whether they do is the main open measurement.
+- The four tasks nest, so the weakest link shows up everywhere. The classical pipeline's arbitrary orientation does not matter for counting, but it is expected to cost a lot of occupancy F1 when the orientation must match, and the same effect is the likely explanation of the gap in the course twin (61.5 % strict against about 97 % best of four rotations). The learned corners are meant to remove it, and whether they do is the main open measurement.
 - The methods are not supervised equally. YOLO sees a box for every piece, the ResNet and DINOv2 only a count, OWLv2 nothing. The tables compare what each approach can do; they are not a fair race.
-- Several rows use different evaluation sets (the classical measurements use a 50-photo sample, the rest the 306 test photos). The comparison notebook shows the set of every row, and the classical pipeline should be run on the test split before its numbers are put next to the others.
+- All rows are meant to use the 306 photos of the official test split. The comparison notebook shows the evaluation set of every row, and the ResNet and course-twin rows are reported numbers from the course project.
 - Everything marked "not yet run" has been implemented and the data handling and tables have been run with stand-in models, but not with the real models and the dataset.
 
 ## 5. Reproducibility notes
 
-- **OpenCV versions.** Results of the classical pipeline differ slightly between OpenCV versions (see Task 2). Compare numbers within one version. Both OpenCV 4 and 5 are supported.
+- **OpenCV versions.** Results of the classical pipeline can differ by a box or two between OpenCV versions. Colab provides one version per session, and the result file records it. Both OpenCV 4 and 5 are supported.
 - **ResNet training schedules.** The reported numbers come from the course project's runs. Its saved notebook contained only the no-freeze runs, and its classification run used a learning rate of 1e-3 for the whole network where the course report states 1e-4. The notebook in this repository now contains all four variants as configurable runs, with the settings stated in the course report as defaults (7 frozen epochs, learning rate 1e-3 for the head and 1e-4 for the whole network), so a re-run may differ slightly from the reported table.
 - **Data.** The photos and annotations are not part of the repository. The figures in `docs/figures/` show a few dataset photos with the pipeline's output.
 
@@ -164,4 +161,4 @@ Fine-tuning the whole network from the start beats a head-only warm-up, in both 
 
 - The classical board finder can fail on difficult photos, and its thresholds are tuned by hand for this board and these lighting conditions. The learned corner detector is meant to replace it; its accuracy is still to be measured.
 - The YOLO result comes from a short 10-epoch run of the smallest model, and the ResNet baseline uses no data augmentation.
-- The remaining runs, in order: the classical pipeline on the 306 test photos, the twin with and without learned corners (Tasks 1 to 4), the vision-transformer counting, then the planned extensions: a per-square classifier on DINOv2 features and a transformer detector trained on the same boxes as YOLO for Task 4, and a fine-tuned transformer (for example DINOv2 with low-rank adapters) instead of the frozen one.
+- The remaining runs, in order: the classical pipeline on the 306 test photos (nothing is measured for it yet), the twin with and without learned corners (Tasks 1 to 4), the vision-transformer counting, then the planned extensions: a per-square classifier on DINOv2 features and a transformer detector trained on the same boxes as YOLO for Task 4, and a fine-tuned transformer (for example DINOv2 with low-rank adapters) instead of the frozen one.
