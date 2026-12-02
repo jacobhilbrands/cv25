@@ -32,7 +32,7 @@ A digital twin (Task 4) also answers Tasks 2 and 3, because occupancy is "not em
 
 ### 2.1 Classical computer vision (Tasks 1 to 3)
 
-Finds the board and the occupied squares without any learning (`01_classical_cv/chess_cv.py`, explained step by step in `classical_pipeline.ipynb`).
+Finds the board and the occupied squares without any learning (`common/classical.py`, explained step by step in `classical_pipeline.ipynb`).
 
 ![Sample ChessReD image](figures/chessred_sample.png)
 
@@ -44,7 +44,7 @@ Finds the board and the occupied squares without any learning (`01_classical_cv/
 4. **Corners (Task 1).** All pairwise line intersections are computed. The convex hull of the points inside the image is simplified with `cv2.approxPolyDP`, with growing tolerance until exactly four corners remain.
 5. **Rectification.** The homography from the four corners to an 800×800 square gives a top-down view. The boards in the photos have the same margin, so a fixed 55 px border is trimmed, leaving a 690×690 area that is split into 8×8 squares.
 6. **Occupancy (Task 2).** For each square only the central region (20 % of the square's side) is examined, which makes the test robust to neighboring pieces leaning into the square. A square counts as occupied if more than 25 % of that region matches the HSV range for white pieces or for black pieces. The count (Task 3) is the number of occupied squares.
-7. **Bounding boxes.** Each occupied square is mapped back through the inverse homography and scaled to the original photo size. The command-line tool writes the piece count, the 8×8 occupancy matrix and the boxes to a JSON file.
+7. **Bounding boxes.** Each occupied square is mapped back through the inverse homography and scaled to the original photo size. The result per photo is the piece count, the 8×8 occupancy matrix and the boxes.
 
 The pipeline is fast (about 0.05 s per photo) and needs no training data. Its limitations: the color thresholds were tuned by hand, it outputs occupancy rather than piece type or color, and the order of its corners follows the photo, not the board, so its orientation is arbitrary.
 
@@ -62,7 +62,6 @@ Predicts the number of pieces (1 to 32) from a single photo (`02_resnet_counting
 ![Regression training curves](figures/resnet_regression_curves.png)
 ![Classification training curves](figures/resnet_classification_curves.png)
 
-`02_resnet_counting/predict.py` is the inference script; it defaults to the best model (regression, no freeze).
 
 ### 2.3 YOLO pipeline (Tasks 1 to 4)
 

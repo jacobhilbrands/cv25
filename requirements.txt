@@ -1,8 +1,4 @@
-# Only for the command-line tools: 01_classical_cv/chess_cv.py and 02_resnet_counting/predict.py.
 # The notebooks run on Google Colab, which provides or installs what they need.
+# To run the classical pipeline (common/classical.py) elsewhere:
 numpy
 opencv-python
-# only for predict.py:
-torch
-torchvision
-tqdm

@@ -9,18 +9,11 @@ Pipeline for one photo:
 5. mark each of the 8 x 8 squares as occupied if enough piece-colored pixels lie in its center
 6. map every occupied square back into the photo to get a bounding box per piece
 
-Command line (same input/output format as the course interface)::
-
-    python chess_cv.py --input input.json --output output.json
-
-``input.json`` is ``{"image_files": ["path/a.jpg", ...]}``. The output is a list with one entry per
-image: ``image``, ``num_pieces``, ``board`` (8 x 8 occupancy matrix) and ``detected_pieces`` (boxes in
-original image pixels). If no board is found in an image, its entry has ``num_pieces`` 0, an empty
-board and an ``error`` field instead of stopping the run.
+``analyse_image`` runs all steps and keeps every intermediate result; ``process_chess_image`` returns
+the short result for one photo (``num_pieces``, the 8 x 8 ``board`` matrix and a box per piece, or an
+``error`` entry if no board is found). The notebook ``01_classical_cv/classical_pipeline.ipynb`` explains
+each step.
 """
-import argparse
-import json
-
 import cv2
 import numpy as np
 
@@ -231,39 +224,3 @@ def process_chess_image(path):
                 "detected_pieces": [], "error": "board not found"}
     return {"image": path, "num_pieces": int(np.sum(a["board"])), "board": a["board"].tolist(),
             "detected_pieces": a["boxes_original"]}
-
-
-# --- Input / output and command line -----------------------------------------------------------
-def read_input_json(json_path):
-    with open(json_path, "r") as f:
-        return json.load(f)["image_files"]
-
-
-def write_output_json(output_path, results):
-    with open(output_path, "w") as f:
-        json.dump(results, f, indent=4)
-
-
-def main(input_json_path="input.json", output_json_path="output.json", verbose=False):
-    results = []
-    for image_path in read_input_json(input_json_path):
-        if verbose:
-            print(f"Processing {image_path}")
-        try:
-            results.append(process_chess_image(image_path))
-        except FileNotFoundError as e:
-            results.append({"image": image_path, "num_pieces": 0, "board": np.zeros((8, 8), dtype=int).tolist(),
-                            "detected_pieces": [], "error": str(e)})
-    write_output_json(output_json_path, results)
-    return results
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Find the chessboard and the occupied squares in photos.")
-    parser.add_argument("--input", "-i", default="input.json", help='JSON file {"image_files": [...]}')
-    parser.add_argument("--output", "-o", default="output.json", help="where to write the results")
-    parser.add_argument("--verbose", "-v", action="store_true", help="print each image path")
-    args = parser.parse_args()
-    results = main(args.input, args.output, args.verbose)
-    failed = sum("error" in r for r in results)
-    print(f"Wrote {len(results)} results to {args.output}" + (f" ({failed} without a board)" if failed else ""))

@@ -28,16 +28,14 @@ The tasks contain each other: a digital twin also gives the occupancy and the co
 
 | Folder / file | What it does | Needs in your Drive folder | Writes | Runtime |
 |---|---|---|---|---|
-| `01_classical_cv/chess_cv.py` | The classical pipeline as a command-line tool and a module: finds the board, the occupied squares and a box per piece | | | on any computer |
-| `01_classical_cv/classical_pipeline.ipynb` | Explains `chess_cv.py` step by step and evaluates Tasks 1 to 3 on the 306 photos of the official test split | dataset zip (with `annotations.json`) | result files | CPU |
+| `01_classical_cv/classical_pipeline.ipynb` | Explains the pipeline in `common/classical.py` step by step and evaluates Tasks 1 to 3 on the 306 photos of the official test split | dataset zip (with `annotations.json`) | result files | CPU |
 | `02_resnet_counting/resnet_counting.ipynb` | Task 3 with ResNet50, four variants (regression or classification, backbone frozen first or not) | dataset zip (with `annotations.json`) | `models/`, result files | GPU |
-| `02_resnet_counting/predict.py` | Predicts piece counts for a list of photos with a trained checkpoint | | | on any computer |
 | `03_yolo_pipeline/01_train_piece_detector.ipynb` | Trains the YOLOv8 piece detector (12 classes) and evaluates it | dataset zip (with `annotations.json`) | `yolo_format/`, `runs/`, `finetuned-yolo.pt` | GPU |
 | `03_yolo_pipeline/02_train_board_corner_detector.ipynb` | Task 1: trains a YOLOv8-pose model for the four board corners | dataset zip (with `annotations.json`) | `runs_corners/`, `finetuned-corners.pt`, result file | GPU |
 | `03_yolo_pipeline/03_digital_twin.ipynb` | Task 4: turns a photo into an 8×8 board and a FEN string, and derives Tasks 1 to 3 | `annotations.json`, `yolo_format/`, `finetuned-yolo.pt`, optionally `finetuned-corners.pt` | `twin_results.json`, result files | CPU is enough |
 | `04_foundation_models/01_counting.ipynb` | Task 3 with vision transformers (frozen DINOv2 with a small head, zero-shot OWLv2) next to the ResNet and YOLO, on the same photos | dataset zip (with `annotations.json`), `finetuned-yolo.pt`, optionally a ResNet checkpoint | `features/`, result files | GPU |
 | `05_comparison/comparison.ipynb` | One table and chart per task, from the result files | | | CPU |
-| `common/` | `evaluation.py` (the metrics of the four tasks and the result-file format) and `colab_setup.py` (Drive and dataset setup), shared by all notebooks | | | imported |
+| `common/` | `classical.py` (the classical pipeline: board, occupied squares, a box per piece), `evaluation.py` (the metrics of the four tasks and the result-file format) and `colab_setup.py` (Drive and dataset setup), shared by the notebooks | | | imported |
 | `results/` | One small JSON file per method and task, with its status (measured, reported) | | | read |
 | `docs/REPORT.md`, `docs/figures/` | Methods, results and the figures | | | read |
 
@@ -59,22 +57,6 @@ Good to know:
 - **After a disconnect:** rerun the first cells and use the resume cell of the training notebook. Everything on Colab's local disk is gone, but your Drive folder keeps weights, runs and results.
 - **Missing files:** the setup cell names the folder and lists what it found if the zip is not there, or says that `annotations.json` is neither in the folder nor inside the zip.
 - **Committing notebooks:** notebooks are meant to be committed **with their outputs**, so that the results are visible on GitHub. After a Colab run, save the notebook (File, Download .ipynb, or File, Save a copy in GitHub). Before committing, clear noisy cells such as install logs and keep the file small, because GitHub does not render very large notebooks. Outputs can contain dataset photos, so check the dataset license before publishing them.
-
-## The classical pipeline as a script
-
-`01_classical_cv` has two files that do different jobs:
-
-- **`chess_cv.py`** is the pipeline itself: finding the board, rectifying it, deciding which of the 64 squares are occupied and returning a box per piece. It is a Python file and not part of the notebook for three reasons. The course tested the submission by running a script on a JSON list of photos, and this file keeps that interface. The notebooks import the same functions, so the logic exists once and cannot drift apart. And it runs without Jupyter, on any computer.
-- **`classical_pipeline.ipynb`** contains no pipeline code of its own. It calls `chess_cv.py` and explains it: every step on one photo with a picture and a short text, then the first photos of the test split, the photos with the most errors and the numbers for Tasks 1 to 3.
-
-Use the script for results in JSON, the notebook to understand what happens. The script needs only `numpy` and `opencv-python`; with `input.json` like `{"image_files": ["photo1.jpg", "photo2.jpg"]}`:
-
-```bash
-cd 01_classical_cv
-python chess_cv.py --input input.json --output output.json --verbose
-```
-
-The output has, per photo, the piece count, an 8×8 occupancy matrix and the bounding boxes. Likewise `02_resnet_counting/predict.py --model reg_nofreeze` predicts piece counts with a trained checkpoint placed next to it (it needs `torch`, `torchvision` and `opencv-python`).
 
 ## Notes
 
